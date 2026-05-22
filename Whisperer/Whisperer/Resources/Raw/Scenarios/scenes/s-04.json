@@ -1,0 +1,34 @@
+{
+  "sceneId": "s-04",
+  "displayName": "Sala Tronowa Arenveil",
+  "narrativeSeed": "Stajesz przed uzurpatorem. Jego dwór milknie. Droga, którą wybrałeś – kto ci pomógł, z kim walczyłeś, co nosisz – ukształtowała tę chwilę. Zakończenie jest w twoich rękach.",
+  "ambientEmotion": "Suspense",
+  "ambientIntensity": 1.0,
+  "availableExits": [],
+  "availableActions": [
+    {
+      "actionId": "reveal_letter",
+      "triggerKeywords": [ "pokaż", "list", "ujawnij", "prawda", "reveal", "letter", "show", "present", "expose", "truth" ],
+      "narrativeHint": "Królewski list błyszczy w świetle pochodni. Dwór wybucha okrzykami.",
+      "consequence": "set_flag:ending_diplomatic=true",
+      "ambientEmotion": "Triumph",
+      "ambientIntensity": 0.9
+    },
+    {
+      "actionId": "challenge_king",
+      "triggerKeywords": [ "wyzwij", "walcz", "atak", "miecz", "pojedynek", "challenge", "fight", "duel", "draw", "sword", "battle" ],
+      "narrativeHint": "Stal spotyka stal przed tronem. Los Arenveil waży się na ostrzu twego miecza.",
+      "consequence": "set_flag:ending_combat=true",
+      "ambientEmotion": "Anger",
+      "ambientIntensity": 1.0
+    },
+    {
+      "actionId": "negotiate",
+      "triggerKeywords": [ "negocjuj", "umowa", "rozmawiaj", "ugoda", "negotiate", "deal", "compromise", "talk", "bargain", "speak" ],
+      "narrativeHint": "Słowa uderzają mocniej niż stal. Kruchy pokój rodzi się z popiołów.",
+      "consequence": "set_flag:ending_negotiated=true",
+      "ambientEmotion": "Neutral",
+      "ambientIntensity": 0.5
+    }
+  ]
+}

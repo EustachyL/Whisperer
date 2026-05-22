@@ -1,0 +1,31 @@
+{
+  "npcs": [
+    {
+      "npcId": "gate_guard_captain",
+      "displayName": "Kapitan Straży Miejskiej",
+      "description": "Surowy weteran pilnujący bramy.",
+      "bribable": true,
+      "minBribeAmount": 30,
+      "baseRelation": 0,
+      "factionId": "city_guard"
+    },
+    {
+      "npcId": "innkeeper",
+      "displayName": "Stary Merryk, karczmarz",
+      "description": "Krępy mężczyzna z ciepłym uśmiechem i bystrym spojrzeniem.",
+      "bribable": false,
+      "minBribeAmount": 0,
+      "baseRelation": 20,
+      "factionId": "neutral"
+    },
+    {
+      "npcId": "forest_bandit",
+      "displayName": "Zamaskowany bandyta",
+      "description": "Zdesperowana postać czająca się przy leśnej drodze.",
+      "bribable": true,
+      "minBribeAmount": 10,
+      "baseRelation": -30,
+      "factionId": "outlaws"
+    }
+  ]
+}

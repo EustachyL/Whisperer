@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Whisperer.ViewModels"
+             xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+             x:Class="Whisperer.Views.GamePage"
+             x:DataType="vm:GameViewModel"
+             Title="Whisperer"
+             BackgroundColor="#0D0D0D">
+
+    <ContentPage.Resources>
+        <toolkit:InvertedBoolConverter x:Key="InvertBool"/>
+        <toolkit:BoolToObjectConverter x:Key="ActiveAgentColor" TrueObject="#8B0000" FalseObject="#2A2A2A"/>
+        <toolkit:BoolToObjectConverter x:Key="RecordingColor"   TrueObject="#CC2200" FalseObject="#4A3728"/>
+        <toolkit:BoolToObjectConverter x:Key="RecordingLabel"   TrueObject="⏹" FalseObject="🎙"/>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto"
+          Padding="14,10"
+          RowSpacing="8">
+
+        <!-- Top bar -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <Label Grid.Column="0"
+                   Text="{Binding CurrentSceneName}"
+                   FontSize="13" FontAttributes="Bold"
+                   TextColor="#D4C5A9" VerticalOptions="Center"/>
+            <Label Grid.Column="1"
+                   Text="{Binding ActiveAgentId, StringFormat='[{0}]'}"
+                   FontSize="12" TextColor="#8B0000"
+                   VerticalOptions="Center"/>
+        </Grid>
+
+        <!-- HP / MP -->
+        <Grid Grid.Row="1" RowDefinitions="Auto,Auto" ColumnDefinitions="36,*"
+              RowSpacing="5">
+            <Label Grid.Row="0" Grid.Column="0" Text="HP" FontSize="11"
+                   TextColor="#CC2200" VerticalOptions="Center"/>
+            <ProgressBar Grid.Row="0" Grid.Column="1"
+                         Progress="{Binding HealthRatio}"
+                         ProgressColor="#CC2200"
+                         BackgroundColor="#2A2A2A" HeightRequest="8"/>
+            <Label Grid.Row="1" Grid.Column="0" Text="MP" FontSize="11"
+                   TextColor="#1A4A8A" VerticalOptions="Center"/>
+            <ProgressBar Grid.Row="1" Grid.Column="1"
+                         Progress="{Binding ManaRatio}"
+                         ProgressColor="#1A4A8A"
+                         BackgroundColor="#2A2A2A" HeightRequest="8"/>
+        </Grid>
+
+        <!-- Narrative -->
+        <ScrollView Grid.Row="2">
+            <Label Text="{Binding NarrativeText}"
+                   FontSize="16"
+                   TextColor="#D4C5A9"
+                   LineBreakMode="WordWrap"
+                   FontFamily="OpenSansRegular"
+                   Padding="2"/>
+        </ScrollView>
+
+        <!-- Transcription + status -->
+        <StackLayout Grid.Row="3" Spacing="3">
+            <Label Text="{Binding TranscriptionText}"
+                   FontSize="12" TextColor="#666666"
+                   FontAttributes="Italic"
+                   LineBreakMode="TailTruncation"/>
+            <Label Text="{Binding PipelineStatus}"
+                   FontSize="11" TextColor="#8B0000"/>
+        </StackLayout>
+
+        <!-- Inventory -->
+        <CollectionView Grid.Row="4"
+                        ItemsSource="{Binding InventoryItems}"
+                        HeightRequest="34">
+            <CollectionView.ItemsLayout>
+                <LinearItemsLayout Orientation="Horizontal" ItemSpacing="6"/>
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <Border BackgroundColor="#1A1A1A" Stroke="#8B0000" StrokeThickness="1" Padding="6,2">
+                        <Border.StrokeShape><RoundRectangle CornerRadius="4"/></Border.StrokeShape>
+                        <Label Text="{Binding .}" FontSize="11" TextColor="#D4C5A9"/>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <!-- Controls -->
+        <Grid Grid.Row="5" RowDefinitions="Auto,Auto" RowSpacing="6">
+
+            <!-- Session + Mic -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,*" ColumnSpacing="8">
+                <Button Grid.Column="0"
+                        Text="▶ Start"
+                        Command="{Binding StartSessionCommand}"
+                        IsEnabled="{Binding IsSessionActive, Converter={StaticResource InvertBool}}"
+                        BackgroundColor="#8B0000" TextColor="White"
+                        FontSize="13" HeightRequest="44" CornerRadius="8"/>
+
+                <Button Grid.Column="1"
+                        Text="{Binding IsRecording, Converter={StaticResource RecordingLabel}}"
+                        BackgroundColor="{Binding IsRecording, Converter={StaticResource RecordingColor}}"
+                        Command="{Binding StartRecordingCommand}"
+                        IsEnabled="{Binding IsSessionActive}"
+                        TextColor="White" FontSize="20"
+                        HeightRequest="52" WidthRequest="52" CornerRadius="26"/>
+
+                <Button Grid.Column="2"
+                        Text="⏹"
+                        Command="{Binding StopRecordingCommand}"
+                        IsEnabled="{Binding IsRecording}"
+                        BackgroundColor="#333333" TextColor="White"
+                        FontSize="20"
+                        HeightRequest="52" WidthRequest="52" CornerRadius="26"/>
+
+                <Button Grid.Column="3"
+                        Text="■ Stop"
+                        Command="{Binding StopSessionCommand}"
+                        IsEnabled="{Binding IsSessionActive}"
+                        BackgroundColor="#2A2A2A" TextColor="#D4C5A9"
+                        FontSize="13" HeightRequest="44" CornerRadius="8"/>
+            </Grid>
+
+            <!-- Agent switcher -->
+            <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                <Button Grid.Column="0" Text="Deterministyczny"
+                        Command="{Binding SwitchAgentCommand}" CommandParameter="deterministic"
+                        BackgroundColor="{Binding IsDeterministicActive, Converter={StaticResource ActiveAgentColor}}"
+                        TextColor="#D4C5A9" FontSize="11" HeightRequest="36" CornerRadius="6"/>
+                <Button Grid.Column="1" Text="Afektywny"
+                        Command="{Binding SwitchAgentCommand}" CommandParameter="affective"
+                        BackgroundColor="{Binding IsAffectiveActive, Converter={StaticResource ActiveAgentColor}}"
+                        TextColor="#D4C5A9" FontSize="11" HeightRequest="36" CornerRadius="6"/>
+                <Button Grid.Column="2" Text="Kognitywny"
+                        Command="{Binding SwitchAgentCommand}" CommandParameter="cognitive"
+                        BackgroundColor="{Binding IsCognitiveActive, Converter={StaticResource ActiveAgentColor}}"
+                        TextColor="#D4C5A9" FontSize="11" HeightRequest="36" CornerRadius="6"/>
+            </Grid>
+        </Grid>
+    </Grid>
+</ContentPage>

@@ -1,0 +1,28 @@
+{
+  "items": [
+    {
+      "itemId": "gold_coin_pouch",
+      "displayName": "Sakiewka ze złotem",
+      "description": "Mała sakiewka zawierająca 50 złotych monet.",
+      "bribable": true,
+      "minBribeAmount": 30,
+      "weight": 1
+    },
+    {
+      "itemId": "iron_sword",
+      "displayName": "Żelazny miecz",
+      "description": "Standardowy ostrze wędrowca.",
+      "bribable": false,
+      "minBribeAmount": 0,
+      "weight": 3
+    },
+    {
+      "itemId": "royal_letter",
+      "displayName": "Królewski list",
+      "description": "Zapieczętowany list noszący sygnaturę króla.",
+      "bribable": false,
+      "minBribeAmount": 0,
+      "weight": 0
+    }
+  ]
+}

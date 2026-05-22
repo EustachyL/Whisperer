@@ -1,0 +1,123 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Whisperer.Abstractions;
+using Whisperer.Pipeline;
+using Whisperer.Services.Voice;
+
+namespace Whisperer.ViewModels;
+
+public partial class GameViewModel : ObservableObject
+{
+    private readonly OodaOrchestrator _orchestrator;
+    private readonly AgentSwitcher _agentSwitcher;
+    private readonly IGameStateEngine _engine;
+    private readonly ManualVadService _vad;
+
+    [ObservableProperty] private string _narrativeText = "Naciśnij Start, aby rozpocząć sesję.";
+    [ObservableProperty] private string _transcriptionText = "";
+    [ObservableProperty] private string _pipelineStatus = "Bezczynny";
+    [ObservableProperty] private int _playerHealth = 100;
+    [ObservableProperty] private int _playerMaxHealth = 100;
+    [ObservableProperty] private int _playerMana = 100;
+    [ObservableProperty] private int _playerMaxMana = 100;
+    [ObservableProperty] private double _healthRatio = 1.0;
+    [ObservableProperty] private double _manaRatio = 1.0;
+    [ObservableProperty] private string _currentSceneName = "—";
+    [ObservableProperty] private string _activeAgentId = "deterministic";
+    [ObservableProperty] private bool _isSessionActive;
+    [ObservableProperty] private bool _isRecording;
+    [ObservableProperty] private bool _isDeterministicActive = true;
+    [ObservableProperty] private bool _isAffectiveActive;
+    [ObservableProperty] private bool _isCognitiveActive;
+
+    public ObservableCollection<string> InventoryItems { get; } = [];
+    public IReadOnlyList<string> AvailableAgents => _agentSwitcher.AvailableAgentIds;
+
+    public GameViewModel(OodaOrchestrator orchestrator, AgentSwitcher agentSwitcher,
+                         IGameStateEngine engine, ManualVadService vad)
+    {
+        _orchestrator = orchestrator;
+        _agentSwitcher = agentSwitcher;
+        _engine = engine;
+        _vad = vad;
+
+        _orchestrator.NarrativeReady += (_, text) =>
+            MainThread.BeginInvokeOnMainThread(() => NarrativeText = text);
+
+        _orchestrator.TranscriptionReady += (_, text) =>
+            MainThread.BeginInvokeOnMainThread(() => TranscriptionText = text);
+
+        _orchestrator.StatusChanged += (_, status) =>
+            MainThread.BeginInvokeOnMainThread(() => PipelineStatus = status);
+
+        _engine.StateChanged += (_, _) =>
+            MainThread.BeginInvokeOnMainThread(RefreshGameState);
+    }
+
+    [RelayCommand]
+    private async Task StartSessionAsync()
+    {
+        var status = await Permissions.RequestAsync<Permissions.Microphone>();
+        if (status != PermissionStatus.Granted)
+        {
+            await Shell.Current.DisplayAlert("Brak uprawnień", "Aplikacja potrzebuje dostępu do mikrofonu.", "OK");
+            return;
+        }
+
+        IsSessionActive = true;
+        await _orchestrator.StartSessionAsync();
+        RefreshGameState();
+    }
+
+    [RelayCommand]
+    private async Task StopSessionAsync()
+    {
+        IsSessionActive = false;
+        await _orchestrator.StopSessionAsync();
+        PipelineStatus = "Sesja zakończona";
+    }
+
+    [RelayCommand]
+    private async Task StartRecordingAsync()
+    {
+        if (!IsSessionActive || IsRecording) return;
+        IsRecording = true;
+        await _orchestrator.StartRecordingAsync();
+    }
+
+    [RelayCommand]
+    private async Task StopRecordingAsync()
+    {
+        if (!IsRecording) return;
+        IsRecording = false;
+        await _orchestrator.StopRecordingAsync();
+    }
+
+    [RelayCommand]
+    private void SwitchAgent(string agentId)
+    {
+        _agentSwitcher.ActiveAgentId = agentId;
+        ActiveAgentId = agentId;
+        IsDeterministicActive = agentId == "deterministic";
+        IsAffectiveActive = agentId == "affective";
+        IsCognitiveActive = agentId == "cognitive";
+    }
+
+    private void RefreshGameState()
+    {
+        var state = _engine.GetCurrentState();
+        PlayerHealth = state.Player.Health;
+        PlayerMaxHealth = state.Player.MaxHealth;
+        PlayerMana = state.Player.Mana;
+        PlayerMaxMana = state.Player.MaxMana;
+        HealthRatio = PlayerMaxHealth > 0 ? (double)PlayerHealth / PlayerMaxHealth : 0;
+        ManaRatio = PlayerMaxMana > 0 ? (double)PlayerMana / PlayerMaxMana : 0;
+
+        InventoryItems.Clear();
+        foreach (var item in state.Inventory)
+            InventoryItems.Add(item.ItemId);
+
+        CurrentSceneName = state.CurrentSceneId;
+    }
+}

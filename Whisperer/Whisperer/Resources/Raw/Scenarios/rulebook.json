@@ -1,0 +1,7 @@
+{
+  "healthFloor": 0,
+  "healthCeiling": 100,
+  "inventoryLimit": 10,
+  "knownItemIds": [ "gold_coin_pouch", "iron_sword", "royal_letter" ],
+  "knownNpcIds": [ "gate_guard_captain", "innkeeper", "forest_bandit" ]
+}

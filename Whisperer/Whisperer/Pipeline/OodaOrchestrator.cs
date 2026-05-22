@@ -1,0 +1,185 @@
+using Whisperer.Abstractions;
+using Whisperer.Models.Agent;
+using Whisperer.Models.Audio;
+using Whisperer.Models.Telemetry;
+using Whisperer.Services.Voice;
+
+namespace Whisperer.Pipeline;
+
+/// <summary>
+/// Central OODA loop: Observe (VAD→STT) → Orient (Safety+Keyword) → Decide (Agent) → Act (GameState+TTS).
+/// All T0-T5 timestamps are recorded per turn.
+/// </summary>
+public class OodaOrchestrator
+{
+    private readonly ManualVadService _vad;
+    private readonly ISpeechTranscriber _transcriber;
+    private readonly IEnumerable<ISafetyNetGuard> _guards;
+    private readonly IKeywordMatcher _matcher;
+    private readonly AgentSwitcher _agentSwitcher;
+    private readonly IGameStateEngine _engine;
+    private readonly ISpeechSynthesizer _synthesizer;
+    private readonly ITelemetryLogger _telemetry;
+    private readonly IScenarioLoader _loader;
+
+    private string _sessionId = Guid.NewGuid().ToString("N")[..8];
+    private int _turnId;
+    private bool _isRunning;
+
+    public event EventHandler<string>? NarrativeReady;
+    public event EventHandler<string>? TranscriptionReady;
+    public event EventHandler<string>? StatusChanged;
+
+    public OodaOrchestrator(
+        ManualVadService vad,
+        ISpeechTranscriber transcriber,
+        IEnumerable<ISafetyNetGuard> guards,
+        IKeywordMatcher matcher,
+        AgentSwitcher agentSwitcher,
+        IGameStateEngine engine,
+        ISpeechSynthesizer synthesizer,
+        ITelemetryLogger telemetry,
+        IScenarioLoader loader)
+    {
+        _vad = vad;
+        _transcriber = transcriber;
+        _guards = guards;
+        _matcher = matcher;
+        _agentSwitcher = agentSwitcher;
+        _engine = engine;
+        _synthesizer = synthesizer;
+        _telemetry = telemetry;
+        _loader = loader;
+
+        _vad.SpeechDetected += OnSpeechDetected;
+    }
+
+    public async Task StartSessionAsync()
+    {
+        if (_isRunning) return;
+        _isRunning = true;
+        _sessionId = Guid.NewGuid().ToString("N")[..8];
+        _turnId = 0;
+
+        await _engine.InitializeAsync();
+
+        var startScene = await _loader.LoadSceneAsync(_engine.GetCurrentState().CurrentSceneId);
+        _matcher.LoadScene(startScene);
+
+        await _vad.StartAsync();
+        SetStatus("Słuchanie");
+
+        // Play opening narration
+        await _synthesizer.SpeakAsync(startScene.NarrativeSeed, startScene.AmbientEmotion, startScene.AmbientIntensity);
+    }
+
+    public async Task StopSessionAsync()
+    {
+        _isRunning = false;
+        await _vad.StopAsync();
+        await _telemetry.FlushAsync();
+        SetStatus("Zatrzymano");
+    }
+
+    public async Task StartRecordingAsync()
+    {
+        if (!_isRunning) return;
+        await _vad.StartRecordingAsync();
+        SetStatus("Nagrywanie…");
+    }
+
+    public async Task StopRecordingAsync()
+    {
+        if (!_isRunning) return;
+        await _vad.StopRecordingAsync();
+    }
+
+    private void OnSpeechDetected(object? sender, AudioBuffer buffer)
+    {
+        _ = ProcessTurnAsync(buffer);
+    }
+
+    private async Task ProcessTurnAsync(AudioBuffer buffer)
+    {
+        var turnId = Interlocked.Increment(ref _turnId);
+        var agentId = _agentSwitcher.ActiveAgentId;
+        var t0 = buffer.CapturedAt;
+
+        try
+        {
+            // [Observe] STT
+            SetStatus("Transkrypcja…");
+            var t1 = DateTimeOffset.UtcNow;
+            var transcription = await _transcriber.TranscribeAsync(buffer);
+            var t2 = transcription.CompletedAt;
+
+            TranscriptionReady?.Invoke(this, transcription.Text);
+
+            // [Safety Net] 4 guards
+            foreach (var guard in _guards)
+            {
+                var guardResult = await guard.EvaluateAsync(transcription);
+                if (!guardResult.Passed)
+                {
+                    _telemetry.LogViolation($"GUARD_{guard.GuardName}", turnId, agentId, guardResult.FailReason ?? "");
+                    await _synthesizer.SpeakAsync("Nie dosłyszałem. Spróbuj jeszcze raz.", EmotionTag.Neutral, 0.3f);
+                    SetStatus("Słuchanie");
+                    return;
+                }
+            }
+
+            // [Orient] Keyword matching
+            var intent = _matcher.Match(transcription.Text);
+
+            // [Decide] Agent
+            SetStatus($"Wnioskowanie [{agentId}]…");
+            var state = _engine.GetCurrentState();
+            var observation = new AgentObservation(_sessionId, turnId, transcription.Text, intent, state, t2);
+
+            var t3Start = DateTimeOffset.UtcNow;
+            var action = await _agentSwitcher.ActiveAgent.ProcessObservation(observation);
+            var t3 = DateTimeOffset.UtcNow;
+
+            NarrativeReady?.Invoke(this, action.NarrativeText);
+
+            // [Act] Game state update
+            if (action.StateCommands.Count > 0)
+            {
+                await _engine.ExecuteCommandsAsync(action.StateCommands);
+
+                // Reload scene if transition happened
+                var newSceneId = _engine.GetCurrentState().CurrentSceneId;
+                if (newSceneId != state.CurrentSceneId)
+                {
+                    var newScene = await _loader.LoadSceneAsync(newSceneId);
+                    _matcher.LoadScene(newScene);
+                }
+            }
+
+            // [Act] TTS
+            SetStatus("Synteza mowy…");
+            var t4 = DateTimeOffset.UtcNow;
+            await _synthesizer.SpeakAsync(action.NarrativeText, action.Emotion, action.EmotionIntensity);
+            var t5 = DateTimeOffset.UtcNow;
+
+            // [Telemetry]
+            _telemetry.LogTurn(new TurnTimestamps(
+                _sessionId, turnId, agentId,
+                intent.ActionId, intent.IsUnknown,
+                action.NarrativeText.Length,
+                t0, t1, t2, t3, t4, t5));
+        }
+        catch (Exception ex)
+        {
+            _telemetry.LogViolation("PIPELINE_ERROR", turnId, agentId, ex.Message);
+            await _synthesizer.SpeakAsync("Narracja się urywa. Spróbuj ponownie.", EmotionTag.Neutral, 0.3f);
+        }
+        finally
+        {
+            SetStatus("Słuchanie");
+        }
+    }
+
+    private void SetStatus(string status) =>
+        StatusChanged?.Invoke(this, status);
+}

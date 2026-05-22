@@ -1,0 +1,42 @@
+{
+  "sceneId": "s-03",
+  "displayName": "Brama Arenveil",
+  "narrativeSeed": "Brama Arenveil stoi przed tobą – dębowe wrota okute żelazem, dwadzieścia stóp wysokości. Kapitan straży blokuje wejście, dłoń spoczywa na rękojeści miecza. Mierzy cię lodowatym spojrzeniem. Trzy drogi stoją przed tobą.",
+  "ambientEmotion": "Suspense",
+  "ambientIntensity": 0.8,
+  "availableExits": [ "s-04" ],
+  "availableActions": [
+    {
+      "actionId": "bribe_guard",
+      "triggerKeywords": [ "przekup", "zapłać", "złoto", "monety", "daj", "pieniądze", "bribe", "pay", "gold", "coins", "money", "offer", "buy" ],
+      "narrativeHint": "Kapitan chowa monety bez mrugnięcia okiem i kiwa głową, żebyś przeszedł.",
+      "consequence": "remove_item:gold_coin_pouch|set_flag:entered_via_bribe=true",
+      "ambientEmotion": "Neutral",
+      "ambientIntensity": 0.3
+    },
+    {
+      "actionId": "fight_guard",
+      "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "siłą", "fight", "attack", "draw", "sword", "force", "rush" ],
+      "narrativeHint": "Dzwony alarmowe biją. Przebijasz się, lecz odnosisz poważną ranę.",
+      "consequence": "modify_health:-40|set_flag:entered_via_combat=true",
+      "ambientEmotion": "Anger",
+      "ambientIntensity": 1.0
+    },
+    {
+      "actionId": "diplomacy_guard",
+      "triggerKeywords": [ "rozmawiaj", "pokaż", "list", "królewski", "dyplomacja", "przekonaj", "talk", "speak", "letter", "show", "royal", "diplomat", "persuade" ],
+      "narrativeHint": "Wyciągasz królewski list. Oczy kapitana rozszerzają się – cofa się i salutuje.",
+      "consequence": "set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true",
+      "ambientEmotion": "Joy",
+      "ambientIntensity": 0.6
+    },
+    {
+      "actionId": "enter_city",
+      "triggerKeywords": [ "wejdź", "idź", "miasto", "przez", "wewnątrz", "enter", "city", "inside", "through", "go", "proceed" ],
+      "narrativeHint": "Przekraczasz bramę i wchodzisz do miasta Arenveil.",
+      "consequence": "transition:s-04",
+      "ambientEmotion": "Suspense",
+      "ambientIntensity": 0.6
+    }
+  ]
+}

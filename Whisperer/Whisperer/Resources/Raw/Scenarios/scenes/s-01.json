@@ -1,0 +1,34 @@
+{
+  "sceneId": "s-01",
+  "displayName": "Oberża Pod Krukiem",
+  "narrativeSeed": "Siedzisz w zadymionej oberży zwanej Pod Krukiem w wiosce Mosshollow. Stary Merryk, karczmarz, poleruje kufel za barem. Deszcz bębni w okiennice. Gdzieś w królestwie tyran zasiada na skradzionym tronie – a ty nosisz dowód, który może go obalić. Brzask przyniesie niebezpieczeństwo.",
+  "ambientEmotion": "Suspense",
+  "ambientIntensity": 0.4,
+  "availableExits": [ "s-02" ],
+  "availableActions": [
+    {
+      "actionId": "talk_innkeeper",
+      "triggerKeywords": [ "rozmawiaj", "mów", "zagadaj", "pytaj", "zapytaj", "merryk", "karczmarz", "porozmawiaj", "talk", "speak", "innkeeper" ],
+      "narrativeHint": "Merryk pochyla się i szepcze, co poprzedniej nocy podsłuchał przy sąsiednim stole.",
+      "consequence": "set_flag:innkeeper_warned=true",
+      "ambientEmotion": "Suspense",
+      "ambientIntensity": 0.6
+    },
+    {
+      "actionId": "rest",
+      "triggerKeywords": [ "odpoczywaj", "śpij", "poczekaj", "siądź", "rest", "sleep", "wait", "sit" ],
+      "narrativeHint": "Mrużysz oczy na chwilę. Gdy je otwierasz, w kącie sali stoi kapturnik i obserwuje cię uważnie.",
+      "consequence": "modify_health:+10",
+      "ambientEmotion": "Neutral",
+      "ambientIntensity": 0.2
+    },
+    {
+      "actionId": "leave_inn",
+      "triggerKeywords": [ "wyjdź", "idź", "opuść", "na zewnątrz", "droga", "wychodź", "leave", "go", "outside", "exit", "road" ],
+      "narrativeHint": "Przepychasz się przez skrzypiące drzwi w przedświt spowity mgłą.",
+      "consequence": "transition:s-02",
+      "ambientEmotion": "Fear",
+      "ambientIntensity": 0.3
+    }
+  ]
+}
