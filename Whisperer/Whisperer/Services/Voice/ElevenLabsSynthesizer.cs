@@ -72,8 +72,9 @@ public class ElevenLabsSynthesizer : ISpeechSynthesizer
         var player = _audioManager.CreatePlayer(ms);
         player.Play();
 
-        // Wait for playback to complete
-        while (player.IsPlaying)
+        // Wait for playback to complete (with timeout to prevent indefinite hang on Windows)
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        while (player.IsPlaying && DateTimeOffset.UtcNow < deadline)
             await Task.Delay(100, ct);
     }
 }

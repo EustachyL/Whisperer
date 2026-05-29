@@ -53,15 +53,33 @@ public partial class GameViewModel : ObservableObject
 
         _engine.StateChanged += (_, _) =>
             MainThread.BeginInvokeOnMainThread(RefreshGameState);
+
+        _vad.RecordingError += (_, msg) =>
+            MainThread.BeginInvokeOnMainThread(async () =>
+            {
+                IsRecording = false;
+                PipelineStatus = "Błąd mikrofonu";
+                await Shell.Current.DisplayAlert("Błąd mikrofonu", msg, "OK");
+            });
     }
 
     [RelayCommand]
     private async Task StartSessionAsync()
     {
         var status = await Permissions.RequestAsync<Permissions.Microphone>();
-        if (status != PermissionStatus.Granted)
+
+        // On Windows (unpackaged app, WindowsPackageType=None) the OS permission model
+        // works via Windows Privacy Settings, not via MAUI runtime prompts.
+        // Permissions.Microphone returns Unknown in that context – we let the
+        // recording attempt itself fail if the microphone is actually blocked.
+        var allowed = status is PermissionStatus.Granted or PermissionStatus.Unknown;
+
+        if (!allowed)
         {
-            await Shell.Current.DisplayAlert("Brak uprawnień", "Aplikacja potrzebuje dostępu do mikrofonu.", "OK");
+            await Shell.Current.DisplayAlert(
+                "Brak dostępu do mikrofonu",
+                "Zezwól aplikacji na korzystanie z mikrofonu w ustawieniach systemu i spróbuj ponownie.",
+                "OK");
             return;
         }
 

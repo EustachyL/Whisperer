@@ -13,7 +13,8 @@
       "PowerShell(Tree \"C:\\\\Users\\\\eusta\\\\Documents\\\\Whisperer\\\\Whisperer\\\\Whisperer\" -L 2 -Attributes)",
       "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\eusta\\\\Documents\\\\Whisperer\\\\Whisperer\\\\Whisperer\" -Directory | ForEach-Object { Write-Output \"$\\($_.Name\\)/\" } | Sort-Object)",
       "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\eusta\\\\Documents\\\\Whisperer\\\\Whisperer\\\\Whisperer\" -File | Where-Object { $_.Extension -in '.xaml', '.json', '.xml' } | Select-Object Name | Sort-Object)",
-      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\eusta\\\\Documents\\\\Whisperer\\\\Whisperer\\\\Whisperer\" -File | Where-Object { $_.Extension -ne '.bin' -and $_.Name -notmatch '\\\\.g\\\\.' -and $_.Name -ne '.suo' } | Select-Object Name)"
+      "PowerShell(Get-ChildItem -Path \"C:\\\\Users\\\\eusta\\\\Documents\\\\Whisperer\\\\Whisperer\\\\Whisperer\" -File | Where-Object { $_.Extension -ne '.bin' -and $_.Name -notmatch '\\\\.g\\\\.' -and $_.Name -ne '.suo' } | Select-Object Name)",
+      "Bash(dotnet build *)"
     ]
   }
 }
