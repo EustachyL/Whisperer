@@ -12,6 +12,9 @@ public class ElevenLabsSynthesizer : ISpeechSynthesizer
     private readonly HttpClient _httpClient;
     private readonly IAudioManager _audioManager;
 
+    // Minimum bytes buffered before playback starts (32 KB ≈ ~2 s of 128 kbps MP3)
+    private const int BufferThresholdBytes = 32 * 1024;
+
     private static readonly Dictionary<EmotionTag, (float stability, float similarityBoost, float style)> _emotionMap = new()
     {
         [EmotionTag.Neutral]  = (0.75f, 0.75f, 0.0f),
@@ -31,16 +34,20 @@ public class ElevenLabsSynthesizer : ISpeechSynthesizer
         _audioManager = audioManager;
     }
 
-    public async Task SpeakAsync(string text, EmotionTag emotion, float intensity, CancellationToken ct = default)
+    /// <inheritdoc/>
+    public async Task<(DateTimeOffset T4, DateTimeOffset T5)> SpeakAsync(
+        string text, EmotionTag emotion, float intensity, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(AppConfiguration.ElevenLabsApiKey))
         {
-            // Fallback to built-in TTS when no API key is configured
+            // Fallback to built-in TTS when no API key is configured.
+            var fallbackT = DateTimeOffset.UtcNow;
             await TextToSpeech.Default.SpeakAsync(text, cancelToken: ct);
-            return;
+            return (fallbackT, fallbackT);
         }
 
-        var (stability, similarityBoost, style) = _emotionMap.TryGetValue(emotion, out var p) ? p : _emotionMap[EmotionTag.Neutral];
+        var (stability, similarityBoost, style) = _emotionMap.TryGetValue(emotion, out var p)
+            ? p : _emotionMap[EmotionTag.Neutral];
 
         // Scale style by intensity
         style *= intensity;
@@ -59,22 +66,63 @@ public class ElevenLabsSynthesizer : ISpeechSynthesizer
         };
 
         var json = JsonSerializer.Serialize(payload);
+
+        // Use /stream endpoint so the response arrives as chunked transfer encoding
         using var request = new HttpRequestMessage(HttpMethod.Post,
-            $"v1/text-to-speech/{AppConfiguration.ElevenLabsVoiceId}");
+            $"v1/text-to-speech/{AppConfiguration.ElevenLabsVoiceId}/stream");
         request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("audio/mpeg"));
 
-        var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        // ResponseHeadersRead means we can start reading the body before it's fully received
+        using var response = await _httpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
 
-        var audioBytes = await response.Content.ReadAsByteArrayAsync(ct);
-        using var ms = new MemoryStream(audioBytes);
-        var player = _audioManager.CreatePlayer(ms);
+        // --- Streaming read with T4 / T5 separation ---
+        // T4 = moment the first audio bytes arrive from the API
+        // T5 = moment playback starts (buffer threshold reached)
+        //
+        // TODO: Implement true concurrent streaming playback when Plugin.Maui.Audio
+        //       exposes an IRandomAccessStream / pipe-based player interface.
+        //       Current approach: buffer until threshold → record T5 → download rest → play.
+
+        var t4 = DateTimeOffset.UtcNow; // will be updated on first read
+        bool firstRead = true;
+
+        using var audioStream = await response.Content.ReadAsStreamAsync(ct);
+        var buffer = new MemoryStream();
+        var chunk = new byte[4096];
+        int bytesRead;
+
+        // Phase 1 – read until the playback-threshold is reached
+        while ((bytesRead = await audioStream.ReadAsync(chunk, ct)) > 0)
+        {
+            if (firstRead)
+            {
+                t4 = DateTimeOffset.UtcNow; // first bytes received from API
+                firstRead = false;
+            }
+            await buffer.WriteAsync(chunk.AsMemory(0, bytesRead), ct);
+            if (buffer.Length >= BufferThresholdBytes)
+                break;
+        }
+
+        // Phase 2 – drain the remainder of the stream into the same buffer
+        while ((bytesRead = await audioStream.ReadAsync(chunk, ct)) > 0)
+            await buffer.WriteAsync(chunk.AsMemory(0, bytesRead), ct);
+
+        // T5 – we now have enough data to start playback
+        buffer.Position = 0;
+        var t5 = DateTimeOffset.UtcNow;
+
+        var player = _audioManager.CreatePlayer(buffer);
         player.Play();
 
         // Wait for playback to complete (with timeout to prevent indefinite hang on Windows)
         var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
         while (player.IsPlaying && DateTimeOffset.UtcNow < deadline)
             await Task.Delay(100, ct);
+
+        return (t4, t5);
     }
 }

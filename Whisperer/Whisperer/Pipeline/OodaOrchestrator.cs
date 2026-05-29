@@ -145,25 +145,25 @@ public class OodaOrchestrator
 
             NarrativeReady?.Invoke(this, action.NarrativeText);
 
-            // [Act] Game state update
+            // [Act] Game state update via DSL-parsed commands (DeterministicAgent / AffectiveAgent).
+            // CognitiveAgent applies changes through FC WRITE tools, so its StateCommands is empty.
             if (action.StateCommands.Count > 0)
-            {
                 await _engine.ExecuteCommandsAsync(action.StateCommands, turnId);
 
-                // Reload scene if transition happened
-                var newSceneId = _engine.GetCurrentState().CurrentSceneId;
-                if (newSceneId != state.CurrentSceneId)
-                {
-                    var newScene = await _loader.LoadSceneAsync(newSceneId);
-                    _matcher.LoadScene(newScene);
-                }
+            // Always check for scene transition – covers both DSL-parsed transitions (DET/AFF)
+            // and FC-triggered TransitionToScene calls (COG).
+            var newSceneId = _engine.GetCurrentState().CurrentSceneId;
+            if (newSceneId != state.CurrentSceneId)
+            {
+                var newScene = await _loader.LoadSceneAsync(newSceneId);
+                _matcher.LoadScene(newScene);
             }
 
-            // [Act] TTS
+            // [Act] TTS – SpeakAsync returns (T4, T5) measured inside the synthesizer.
+            // T4 = first audio bytes received from ElevenLabs; T5 = playback started.
             SetStatus("Synteza mowy…");
-            var t4 = DateTimeOffset.UtcNow;
-            await _synthesizer.SpeakAsync(action.NarrativeText, action.Emotion, action.EmotionIntensity);
-            var t5 = DateTimeOffset.UtcNow;
+            var (t4, t5) = await _synthesizer.SpeakAsync(
+                action.NarrativeText, action.Emotion, action.EmotionIntensity);
 
             // [Telemetry]
             _telemetry.LogTurn(new TurnTimestamps(
