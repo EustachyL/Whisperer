@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Whisperer.Abstractions;
@@ -13,6 +14,7 @@ public partial class GameViewModel : ObservableObject
     private readonly AgentSwitcher _agentSwitcher;
     private readonly IGameStateEngine _engine;
     private readonly ManualVadService _vad;
+    private readonly ITelemetryLogger _telemetry;
 
     [ObservableProperty] private string _narrativeText = "Naciśnij Start, aby rozpocząć sesję.";
     [ObservableProperty] private string _transcriptionText = "";
@@ -30,17 +32,19 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty] private bool _isDeterministicActive = true;
     [ObservableProperty] private bool _isAffectiveActive;
     [ObservableProperty] private bool _isCognitiveActive;
+    [ObservableProperty] private bool _hasTelemetryData;
 
     public ObservableCollection<string> InventoryItems { get; } = [];
     public IReadOnlyList<string> AvailableAgents => _agentSwitcher.AvailableAgentIds;
 
     public GameViewModel(OodaOrchestrator orchestrator, AgentSwitcher agentSwitcher,
-                         IGameStateEngine engine, ManualVadService vad)
+                         IGameStateEngine engine, ManualVadService vad, ITelemetryLogger telemetry)
     {
         _orchestrator = orchestrator;
         _agentSwitcher = agentSwitcher;
         _engine = engine;
         _vad = vad;
+        _telemetry = telemetry;
 
         _orchestrator.NarrativeReady += (_, text) =>
             MainThread.BeginInvokeOnMainThread(() => NarrativeText = text);
@@ -94,6 +98,25 @@ public partial class GameViewModel : ObservableObject
         IsSessionActive = false;
         await _orchestrator.StopSessionAsync();
         PipelineStatus = "Sesja zakończona";
+        HasTelemetryData = Directory.EnumerateFiles(FileSystem.AppDataDirectory, "telemetry_*.csv").Any();
+    }
+
+    [RelayCommand]
+    private async Task ExportDataAsync()
+    {
+        await _telemetry.FlushAsync();
+        var files = Directory.GetFiles(FileSystem.AppDataDirectory, "telemetry_*.csv");
+        if (files.Length == 0)
+        {
+            await Shell.Current.DisplayAlert("Brak danych", "Nie znaleziono pliku telemetrii.", "OK");
+            return;
+        }
+        var latest = files.OrderByDescending(f => f).First();
+        await Share.RequestAsync(new ShareFileRequest
+        {
+            Title = "Dane telemetrii sesji",
+            File = new ShareFile(latest)
+        });
     }
 
     [RelayCommand]

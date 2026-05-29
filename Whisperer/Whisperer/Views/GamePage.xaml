@@ -25,7 +25,7 @@
             Row 2 ("*") gives the narrative area a minimum height of 200;
             the ScrollView parent handles overflow on smaller screens.
         -->
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
               Padding="16,12"
               RowSpacing="10"
               MaximumWidthRequest="520"
@@ -167,6 +167,15 @@
                             TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
                 </Grid>
             </Grid>
+
+            <!-- ─── Export button (visible after session ends and telemetry file exists) ─── -->
+            <Button Grid.Row="6"
+                    Text="Eksportuj dane sesji"
+                    Command="{Binding ExportDataCommand}"
+                    IsVisible="{Binding HasTelemetryData}"
+                    BackgroundColor="#1A3A1A" TextColor="#7ABF7A"
+                    FontSize="12" HeightRequest="40" CornerRadius="6"
+                    Margin="0,4,0,0"/>
 
         </Grid>
     </ScrollView>

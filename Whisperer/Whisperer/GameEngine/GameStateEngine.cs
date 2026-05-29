@@ -57,7 +57,7 @@ public class GameStateEngine : IGameStateEngine
         return Array.Empty<string>();
     }
 
-    public async Task<CommandResult> ExecuteCommandAsync(GameStateCommand command)
+    public async Task<CommandResult> ExecuteCommandAsync(GameStateCommand command, int turnId = 0)
     {
         await _lock.WaitAsync();
         try
@@ -65,7 +65,7 @@ public class GameStateEngine : IGameStateEngine
             var result = _validator?.Validate(_state, command) ?? CommandResult.Ok;
             if (!result.Success)
             {
-                _telemetry.LogViolation("RULE_VIOLATION", 0, "engine", result.ViolationReason ?? "unknown");
+                _telemetry.LogViolation("RULE_VIOLATION", turnId, "engine", result.ViolationReason ?? "unknown");
                 return result;
             }
             ApplyCommand(command);
@@ -78,7 +78,7 @@ public class GameStateEngine : IGameStateEngine
         }
     }
 
-    public async Task<CommandResult> ExecuteCommandsAsync(IEnumerable<GameStateCommand> commands)
+    public async Task<CommandResult> ExecuteCommandsAsync(IEnumerable<GameStateCommand> commands, int turnId = 0)
     {
         var list = commands.ToList();
         await _lock.WaitAsync();
@@ -90,7 +90,7 @@ public class GameStateEngine : IGameStateEngine
                 var result = _validator?.Validate(_state, cmd) ?? CommandResult.Ok;
                 if (!result.Success)
                 {
-                    _telemetry.LogViolation("RULE_VIOLATION", 0, "engine", result.ViolationReason ?? "unknown");
+                    _telemetry.LogViolation("RULE_VIOLATION", turnId, "engine", result.ViolationReason ?? "unknown");
                     return result;
                 }
             }

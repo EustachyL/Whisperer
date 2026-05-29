@@ -63,6 +63,8 @@ public class OodaOrchestrator
 
         await _engine.InitializeAsync();
 
+        _telemetry.LogTimestamp("SESSION_START", 0, _agentSwitcher.ActiveAgentId, DateTimeOffset.UtcNow);
+
         var startScene = await _loader.LoadSceneAsync(_engine.GetCurrentState().CurrentSceneId);
         _matcher.LoadScene(startScene);
 
@@ -75,6 +77,7 @@ public class OodaOrchestrator
 
     public async Task StopSessionAsync()
     {
+        _telemetry.LogTimestamp("SESSION_END", _turnId, _agentSwitcher.ActiveAgentId, DateTimeOffset.UtcNow);
         _isRunning = false;
         await _vad.StopAsync();
         await _telemetry.FlushAsync();
@@ -145,7 +148,7 @@ public class OodaOrchestrator
             // [Act] Game state update
             if (action.StateCommands.Count > 0)
             {
-                await _engine.ExecuteCommandsAsync(action.StateCommands);
+                await _engine.ExecuteCommandsAsync(action.StateCommands, turnId);
 
                 // Reload scene if transition happened
                 var newSceneId = _engine.GetCurrentState().CurrentSceneId;

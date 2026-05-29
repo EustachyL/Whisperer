@@ -17,8 +17,8 @@ public interface IGameStateEngine
     IReadOnlyList<string> GetAvailableExits();
 
     // Write (all validated against RuleBook)
-    Task<CommandResult> ExecuteCommandAsync(GameStateCommand command);
-    Task<CommandResult> ExecuteCommandsAsync(IEnumerable<GameStateCommand> commands);
+    Task<CommandResult> ExecuteCommandAsync(GameStateCommand command, int turnId = 0);
+    Task<CommandResult> ExecuteCommandsAsync(IEnumerable<GameStateCommand> commands, int turnId = 0);
 
     // Initialization
     Task InitializeAsync();
