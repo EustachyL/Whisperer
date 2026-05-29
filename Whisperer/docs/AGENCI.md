@@ -49,7 +49,8 @@ record AgentAction(
 | Modele LLM | — | GPT-4o-mini + GPT-4o | GPT-4o |
 | Latencja TTFT (typowa) | < 50 ms | 2–5 s | 3–8 s |
 | Improwizacja dla nieznanych intencji | NIE (FallbackHandler) | NIE (FallbackHandler) | TAK (LLM) |
-| Zmiany stanu gry | Ze skryptu scenariusza | Ze skryptu scenariusza | Ze skryptu scenariusza |
+| Zmiany stanu gry | DSL konsekwencji ze skryptu | DSL konsekwencji ze skryptu | Bezpośrednio przez FC WRITE tools |
+| `StateCommands` w `AgentAction` | Wypełnione | Wypełnione | Zawsze puste |
 | Modulacja emocji TTS | Bazowa (z definicji sceny) | Wykryta z transkrypcji | Bazowa (z definicji sceny) |
 | Rola w badaniu | Linia bazowa latencji | Test modulacji emocjonalnej | Test zdolności improwizacji |
 
@@ -166,42 +167,50 @@ Parametr `style` jest dodatkowo mnożony przez `EmotionIntensity` (0–1).
 
 Agent kognitywny oparty na modelu BDI (Beliefs–Desires–Intentions). Korzysta z GPT-4o z Function Calling do dynamicznej improwizacji w ramach reguł scenariusza. Jest jedynym agentem zdolnym do tworzenia narracji dla **nieznanych intencji** (zamiast FallbackHandler).
 
-### Prompt systemowy (kompozytowy, 5 bloków)
+### Prompt systemowy (4 bloki, budowany per tura)
 
 ```
-[ROLA – stały, ~150 tokenów]
-Jesteś Mistrzem Gry (GM) w interaktywnej grze RPG (dark fantasy, j. polski).
-Interpretujesz działania gracza w ramach reguł świata – nie tworzysz nowych faktów poza scenariuszem.
+[ROLA – stały, ~100 tokenów]
+Jesteś Mistrzem Gry w świecie dark fantasy Królestwo Arenveil.
+Jesteś INTERPRETATOREM – działasz wyłącznie w ramach dostarczonego kontekstu.
+Odpowiadaj ZAWSZE po polsku. Narracja: 40-80 słów, klimat dark fantasy.
 
-[RULEBOOK – stały, ~200 tokenów]
-Ograniczenia świata gry:
-- Zdrowie gracza: 0–100; Mana: 0–100
-- Limit ekwipunku: 10 przedmiotów
-- Znane przedmioty: {knownItemIds}
-- Znane NPC: {knownNpcIds}
+[RULEBOOK – stały, ~100 tokenów]
+- Zdrowie gracza: zakres [0, 100]; Mana: [0, 100]
+- Pojemność ekwipunku: max 10 przedmiotów
+- Nie twórz postaci, lokacji ani przedmiotów spoza listy w kontekście
+- Przejście do innej sceny tylko przez dostępne wyjścia
 
-[STAN GRY – per tura, ~150 tokenów]
-Beliefs (aktualny stan):
-- Scena: {currentSceneId}
-- HP: {health}/{maxHealth}, MP: {mana}/{maxMana}
-- Ekwipunek: {inventoryList}
-- Flagi świata: {worldFlags}
-- Relacje z NPC: {npcRelations}
+[STAN ŚWIATA – BELIEFS, per tura]
+Scena: {sceneId} – {displayName}
+Opis: {narrativeSeed}
+HP gracza: {health}/{maxHealth}, Mana: {mana}/{maxMana}
+Ekwipunek: {inventoryList}
+Flagi świata: {worldFlags}
 
-[KONTEKST SCENY – per scena, ~200 tokenów]
-Desires (dostępne akcje):
-- Narracja wstępna: {narrativeSeed}
-- Dostępne akcje: {availableActions}
+[DESIRES – CELE SCENY, per tura]
+Dostępne akcje: {availableActionIds}
+Dostępne wyjścia: {exits}
+Dopasowana akcja: {matchedActionId | "BRAK – improwizuj w granicach świata"}
+Sugerowane konsekwencje (DSL): {sceneAction.Consequence}   ← obecne gdy akcja znana
 
-[INSTRUKCJA]
-Wygeneruj narrację 40–80 słów.
-Dla ZNANYCH intencji: użyj opisu akcji jako podstawy.
-Dla NIEZNANYCH intencji: improwizuj w granicach RuleBook, nie zmieniaj stanu gry.
+[ZADANIE]
+1. Przeanalizuj intencję gracza używając narzędzi READ jeśli potrzeba.
+2. Zastosuj zmiany stanu świata narzędziami WRITE (ModifyPlayerHealth,
+   AddItemToInventory, RemoveItemFromInventory, SetWorldFlag,
+   TransitionToScene, ModifyNpcRelation) wg sugerowanych konsekwencji.
+3. Narruj konsekwencje (40-80 słów).
+4. Jeśli akcja nieznana – improwizuj logicznie spójnie ze stanem świata.
+5. Zwróć WYŁĄCZNIE tekst narracji, bez wyjaśnień meta.
 ```
+
+> **Uwaga implementacyjna:** `Kernel` (Semantic Kernel) jest tworzony **na każdą turę** w `ProcessObservation`, a nie raz w konstruktorze. Umożliwia to wstrzyknięcie do `GameEnginePlugin` właściwego `turnId` dla bieżącej tury, co zapewnia poprawne przypisanie naruszeń reguł w telemetrii.
 
 ### Narzędzia Function Calling (`GameEnginePlugin`)
 
-Agent ma dostęp do read-only narzędzi stanu gry:
+Plugin ma dwa typy narzędzi:
+
+#### READ (7 funkcji)
 
 | Funkcja | Zwraca |
 |---------|--------|
@@ -213,15 +222,27 @@ Agent ma dostęp do read-only narzędzi stanu gry:
 | `GetNpcProperties(npcId)` | `"Kapitan Straży – bribable: true, minBribe: 30, faction: city_guard"` |
 | `GetItemProperties(itemId)` | `"Złota sakiewka – bribable: true, minBribeAmount: 30, weight: 1"` |
 
-Wszystkie operacje są **tylko do odczytu** – zmiany stanu gry odbywają się wyłącznie przez DSL konsekwencji scenariusza.
+#### WRITE (7 funkcji)
+
+| Funkcja | Efekt |
+|---------|-------|
+| `ModifyPlayerHealth(delta)` | Modyfikuje HP gracza o `delta`; clamp do [0, MaxHealth] |
+| `ModifyPlayerMana(delta)` | Modyfikuje manę o `delta`; clamp do [0, MaxMana] |
+| `AddItemToInventory(itemId)` | Dodaje przedmiot; walidacja limitu (10) i istnienia w katalogu |
+| `RemoveItemFromInventory(itemId)` | Usuwa przedmiot; walidacja że jest w ekwipunku |
+| `SetWorldFlag(key, value)` | Ustawia flagę świata |
+| `TransitionToScene(sceneId)` | Przejście do sceny; walidacja dostępności przez `GetAvailableExits()` |
+| `ModifyNpcRelation(npcId, delta)` | Zmienia relację z NPC o `delta` |
+
+Każda metoda WRITE loguje `RULE_VIOLATION_FC` w telemetrii jeśli silnik odrzuci polecenie. `CognitiveAgent` zwraca zawsze **pustą listę `StateCommands`** – `OodaOrchestrator` nie aplikuje żadnego DSL, bo stan już zmienił się przez FC.
 
 ### Parametry wywołania
 
 - Model: `gpt-4o`
 - Max tokens: 600
 - `FunctionChoiceBehavior.Auto()` (LLM decyduje kiedy wywoływać narzędzia)
-- Maks. 3 rundy Function Calling
-- Fallback do `DeterministicAgent` gdy brak klucza API
+- Konstruktor: `(IGameStateEngine, IScenarioLoader, FallbackHandler, ITelemetryLogger)`
+- Fallback do zachowania DeterministicAgent gdy brak klucza API
 
 ---
 
@@ -249,21 +270,20 @@ Emocja: Neutral, 0.3.
 
 ## 5. GameEnginePlugin (`Agents/Plugins/GameEnginePlugin.cs`)
 
-Plugin Semantic Kernel eksponujący metody stanu gry jako narzędzia Function Calling dla `CognitiveAgent`. Wszystkie metody oznaczone `[KernelFunction]`.
+Plugin Semantic Kernel eksponujący 14 metod stanu gry jako narzędzia Function Calling dla `CognitiveAgent`. Wszystkie metody oznaczone `[KernelFunction]`.
 
-Wstrzykiwany przez DI: `IGameStateEngine` → odczytuje aktualny stan przez `GetCurrentState()`, `GetPlayerStats()`, itp.
+**Instancja tworzona per tura** przez `CognitiveAgent.BuildKernel(sessionId, turnId)`. Konstruktor przyjmuje:
 
 ```csharp
-[KernelFunction("GetPlayerStats")]
-[Description("Returns current player health and mana.")]
-public string GetPlayerStats() { ... }
-
-[KernelFunction("GetInventoryItems")]
-[Description("Returns list of items in player inventory.")]
-public string GetInventoryItems() { ... }
-
-[KernelFunction("CheckWorldFlag")]
-[Description("Checks if a world flag is set to true.")]
-public bool CheckWorldFlag(string key) { ... }
-// ... (7 funkcji łącznie)
+public GameEnginePlugin(
+    IGameStateEngine engine,
+    ITelemetryLogger telemetry,
+    string sessionId,
+    int turnId)
 ```
+
+- `engine` – odczyt i zapis stanu gry
+- `telemetry` – logowanie naruszeń `RULE_VIOLATION_FC`
+- `sessionId` / `turnId` – identyfikatory bieżącej tury, wbudowane w szczegóły wpisu naruszenia
+
+Pełna lista metod opisana w sekcji [Narzędzia Function Calling](#narzędzia-function-calling-gameengineplugin) powyżej.

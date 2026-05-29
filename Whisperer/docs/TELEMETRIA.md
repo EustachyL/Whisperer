@@ -30,8 +30,8 @@ Wszystkie znaczniki czasu są `DateTimeOffset` w strefie UTC, zapisywane jako Un
 | **T1** | `TranscriptionStart` | `OodaOrchestrator.ProcessTurnAsync()` | Moment tuż przed wysłaniem żądania do Whisper API. |
 | **T2** | `TranscriptionEnd` | `TranscriptionResult.CompletedAt` | Moment otrzymania odpowiedzi od Whisper API. |
 | **T3** | `FirstToken` | `OodaOrchestrator` po powrocie z `agent.ProcessObservation()` | Moment gdy agent zakończył generowanie narracji. Dla DeterministicAgent = prawie natychmiast. |
-| **T4** | `TtsStart` | `OodaOrchestrator` przed wywołaniem `synthesizer.SpeakAsync()` | Moment wysłania żądania do ElevenLabs. |
-| **T5** | `AudioPlaybackStart` | `OodaOrchestrator` po powrocie z `synthesizer.SpeakAsync()` | Moment rozpoczęcia odtwarzania audio (przybliżony – po pobraniu całego pliku). |
+| **T4** | `TtsStart` | `ElevenLabsSynthesizer` – pierwsze bajty odpowiedzi HTTP | Moment odebrania pierwszych bajtów audio ze streamingu ElevenLabs API (`/stream` endpoint). |
+| **T5** | `AudioPlaybackStart` | `ElevenLabsSynthesizer` – tuż przed `player.Play()` | Moment rzeczywistego startu odtwarzania audio. Mierzony po zebraniu 32 KB bufora wstępnego i pobraniu całej reszty strumienia. |
 
 ---
 
@@ -45,7 +45,7 @@ Obliczane z danych TURN dla każdego agenta:
 | **Audio-to-Audio** | `T5 – T0` | Całkowite opóźnienie percepcyjne: od zakończenia mówienia do początku słyszanej odpowiedzi. |
 | **STT Latency** | `T2 – T1` | Czas transkrypcji przez Whisper API. |
 | **LLM Latency** | `T3 – T2` | Czas przetwarzania przez agenta (0 ms dla Deterministycznego). |
-| **TTS Latency** | `T5 – T4` | Czas syntezy i pobierania audio z ElevenLabs. |
+| **TTS Latency** | `T5 – T4` | Czas od pierwszych bajtów audio (T4) do startu odtwarzania (T5). Obejmuje: buforowanie 32 KB + pobranie reszty strumienia. Mierzony wewnątrz synthesizera. |
 
 **NFR-01 (cel badawczy):** Audio-to-Audio < 2000 ms dla DeterministicAgent  
 **NFR-02 (cel badawczy):** TTFT < 800 ms dla DeterministicAgent
@@ -117,7 +117,8 @@ Typy naruszeń:
 | `GUARD_ConfidenceThresholdGuard` | Safety | Niska pewność transkrypcji |
 | `GUARD_OutOfScopeGuard` | Safety | Temat poza grą |
 | `GUARD_TranscriptionQualityGuard` | Safety | Zły jakościowo dźwięk |
-| `RULE_VIOLATION` | GameStateEngine | Naruszenie reguły gry (np. przekroczenie limitu ekwipunku) |
+| `RULE_VIOLATION` | GameStateEngine | Naruszenie reguły gry przez DSL konsekwencji (DET/AFF) |
+| `RULE_VIOLATION_FC` | GameEnginePlugin | Naruszenie reguły gry przez Function Calling (COG); logowane wewnątrz metody WRITE pluginu gdy `RuleBookValidator` odrzuca polecenie. Detail: `[sessionId] MethodName(args): powód odrzucenia` |
 | `PIPELINE_ERROR` | OodaOrchestrator | Nieoczekiwany wyjątek w pipeline |
 
 ---
@@ -130,6 +131,8 @@ TURN,a3f9b2c1,1,deterministic,talk_innkeeper,False,198,1748512800000,17485128000
 TURN,a3f9b2c1,2,deterministic,leave_inn,False,145,1748512830000,1748512830010,1748512831050,1748512831052,1748512831060,1748512832700,1040.0,2.0,2700.0
 VIOLATION,3,affective,GUARD_MinLengthGuard,Transcription too short: 1 word(s)
 TURN,a3f9b2c1,4,affective,fight_bandit,False,312,1748512900000,1748512900015,1748512901200,1748512903800,1748512903820,1748512905600,1185.0,2600.0,5600.0
+VIOLATION,5,cognitive,RULE_VIOLATION_FC,[a3f9b2c1] AddItemToInventory(golden_crown): Item 'golden_crown' not found in item catalog
+TURN,a3f9b2c1,5,cognitive,bribe_guard,False,287,1748512960000,1748512960013,1748512961150,1748512964800,1748512964815,1748512966950,1137.0,3650.0,6950.0
 TIMESTAMP,8,cognitive,SESSION_END,2026-05-29T14:45:12.334+00:00
 ```
 

@@ -42,7 +42,7 @@ Wszystkie zależności między warstwami przechodzą przez interfejsy. Zero cykl
 | `IGameStateEngine` | Odczyt i zapis stanu gry, walidacja RuleBook |
 | `IVoiceActivityDetector` | Wykrywanie aktywności głosowej, zdarzenie `SpeechDetected` |
 | `ISpeechTranscriber` | Transkrypcja audio → tekst z poziomem pewności |
-| `ISpeechSynthesizer` | Synteza mowy z parametrami emocji |
+| `ISpeechSynthesizer` | Synteza mowy z parametrami emocji; zwraca `(T4, T5)` – znaczniki czasu zmierzone wewnątrz synthesizera |
 | `ISafetyNetGuard` | Jeden guard: `EvaluateAsync() → GuardResult` |
 | `IKeywordMatcher` | Dopasowanie n-gramów do intencji: `Match() → IntentResult` |
 | `IScenarioLoader` | Ładowanie scenariusza z zasobów aplikacji |
@@ -87,7 +87,7 @@ Implementacje infrastrukturalne. Wszystkie zarejestrowane jako **Singleton** w D
 |-------|------|
 | `ManualVadService` | Push-to-talk: `StartRecordingAsync()` / `StopRecordingAsync()`. T0 = moment zatrzymania nagrania. Zdarzenie `SpeechDetected` przekazuje `AudioBuffer` do orchestratora. |
 | `WhisperTranscriber` | POST do `api.openai.com/v1/audio/transcriptions`, model `whisper-1`, język `pl`, format `verbose_json`. Confidence = średnia `avg_logprob` segmentów, mapowana z [-1,0] na [0,1]. |
-| `ElevenLabsSynthesizer` | POST do ElevenLabs `v1/text-to-speech/{voiceId}`, model `eleven_multilingual_v2`. Parametry głosu (stability, similarity_boost, style) dobierane według `EmotionTag`. Fallback do `TextToSpeech.Default` gdy brak klucza API. |
+| `ElevenLabsSynthesizer` | POST do ElevenLabs `v1/text-to-speech/{voiceId}/stream`, model `eleven_multilingual_v2`. Parametry głosu (stability, similarity_boost, style) dobierane według `EmotionTag`. Streaming: `HttpCompletionOption.ResponseHeadersRead`; T4 = moment pierwszych bajtów audio z API; buforuje do 32 KB, następnie ściąga resztę; T5 = tuż przed `player.Play()`. Fallback do `TextToSpeech.Default` gdy brak klucza API; zwraca `(T4, T5)`. |
 
 #### Safety (4 guardy)
 
@@ -159,12 +159,15 @@ ProcessTurnAsync(AudioBuffer buffer):
               action = await agent.ProcessObservation(observation)
               t3 = DateTimeOffset.UtcNow
 
-5. [Act/Game] await engine.ExecuteCommandsAsync(action.StateCommands, turnId)
-              if scene changed: reload scene + reload matcher
+5. [Act/Game] // DET/AFF: DSL-parsed commands; COG: pusta lista (FC już zmieniło stan)
+              if action.StateCommands.Count > 0:
+                await engine.ExecuteCommandsAsync(action.StateCommands, turnId)
+              // ZAWSZE sprawdzamy zmianę sceny – obejmuje też TransitionToScene przez FC
+              if engine.CurrentSceneId != state.CurrentSceneId:
+                reload scene + reload matcher
 
-6. [Act/TTS]  t4 = DateTimeOffset.UtcNow
-              await synthesizer.SpeakAsync(action.NarrativeText, action.Emotion, action.EmotionIntensity)
-              t5 = DateTimeOffset.UtcNow
+6. [Act/TTS]  (t4, t5) = await synthesizer.SpeakAsync(action.NarrativeText, ...)
+              // T4, T5 zmierzone wewnątrz ElevenLabsSynthesizer (streaming)
 
 7. [Telemetry] telemetry.LogTurn(TurnTimestamps(t0..t5, ...))
 ```
