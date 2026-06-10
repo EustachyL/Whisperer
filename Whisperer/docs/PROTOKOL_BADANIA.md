@@ -2,59 +2,59 @@
 
 ## Cel eksperymentu
 
-Badanie porównuje trzy warianty agentów AI (Deterministyczny, Afektywny, Kognitywny) w kontekście głosowej gry RPG. Hipotezy badawcze:
+Badanie porównuje trzy warianty agentów AI (Deterministyczny, Afektywny, Kognitywny) w kontekście głosowej gry RPG. Eksperyment realizuje plan **wewnątrzosobowy (within-subject)** – każdy uczestnik testuje wszystkich trzech agentów w jednej sesji.
 
-- **H1:** Latencja Audio-to-Audio istotnie różni się między agentami (DET < AFF < COG)
-- **H2:** Subiektywna ocena jakości narracji (UEQ-S) jest wyższa dla agentów z LLM
-- **H3:** Jakość głosu TTS (MOS) jest wyższa dla Afektywnego dzięki modulacji emocji
-- **H4:** Kognitywny generuje mniej odpowiedzi "nie rozumiem" (niższy wskaźnik unknown intent)
+### Hipotezy badawcze
 
-**Plan badania:** wewnątrzosobowy (within-subject) – każdy uczestnik testuje wszystkich 3 agentów.
+| Hipoteza | Treść | Miara weryfikacyjna |
+|----------|-------|---------------------|
+| **H1** | Latencja Audio-to-Audio istotnie różni się między agentami (DET < AFF < COG) | `TotalLatency_ms` (TURN rows) |
+| **H2** | Subiektywna ocena hedoniczna (UEQ-S Hedoniczny) jest wyższa dla agentów z LLM | UEQ Hedoniczny (pozycje 3, 5, 6, 7) |
+| **H3** | Jakość głosu TTS (MOS) jest wyższa dla Afektywnego dzięki modulacji emocji | MOS Mean (4 pytania) |
+| **H4** | Kognitywny generuje mniej odpowiedzi fallback (niższy Unknown Intent Rate) | `IsUnknownIntent` w TURN rows |
 
 ---
 
 ## Schemat sesji
 
 ```
-┌─────────────────────────────────────────────────────┐
-│  PRZED SESJĄ                                        │
-│  ResearchSetupPage: podaj ID + wybierz kolejność    │
-└──────────────────┬──────────────────────────────────┘
-                   │
-         ┌─────────▼─────────┐
-         │  BLOK 1 (~5 min)  │  Agent A (wg kolejności)
-         │  GamePage         │  ~8–12 tur głosowych
-         └─────────┬─────────┘
-                   │
-         ┌─────────▼─────────┐
-         │  ANKIETA 1        │  PostAgentSurveyPage
-         │  UEQ-S + MOS      │  ~3 min
-         └─────────┬─────────┘
-                   │
-         ┌─────────▼─────────┐
-         │  BLOK 2 (~5 min)  │  Agent B
-         └─────────┬─────────┘
-                   │
-         ┌─────────▼─────────┐
-         │  ANKIETA 2        │
-         └─────────┬─────────┘
-                   │
-         ┌─────────▼─────────┐
-         │  BLOK 3 (~5 min)  │  Agent C
-         └─────────┬─────────┘
-                   │
-         ┌─────────▼─────────┐
-         │  ANKIETA 3        │
-         └─────────┬─────────┘
-                   │
-┌──────────────────▼──────────────────────────────────┐
-│  PO SESJI                                           │
-│  PostSessionSummaryPage: ranking + eksport danych   │
-│  Wywiad częściowo ustrukturyzowany (~10 min)        │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│  PRZED SESJĄ (~5 min)                                            │
+│  ResearchSetupPage: ID uczestnika + wybór kolejności agentów     │
+│  Instrukcja: wyjaśnienie gry, mechanika push-to-talk, schemat    │
+│  dwukrokowy S-02/S-03 (akcja + osobne przejście)                 │
+└────────────────────────────┬─────────────────────────────────────┘
+                             │
+           ┌─────────────────▼─────────────────┐
+           │  BLOK 1 (~5–7 min)                │
+           │  GamePage z agentem A             │
+           │  ~8–12 tur głosowych              │
+           │  Scenariusz s-01 → s-04           │
+           └─────────────────┬─────────────────┘
+                             │
+           ┌─────────────────▼─────────────────┐
+           │  ANKIETA 1 (~3 min)               │
+           │  PostAgentSurveyPage              │
+           │  UEQ-S (8 poz.) + MOS (4 poz.)   │
+           │  Pytanie otwarte (opcjonalne)     │
+           └─────────────────┬─────────────────┘
+                             │
+           ┌─────────────────▼─────────────────┐
+           │  BLOK 2 (~5–7 min) + ANKIETA 2    │
+           └─────────────────┬─────────────────┘
+                             │
+           ┌─────────────────▼─────────────────┐
+           │  BLOK 3 (~5–7 min) + ANKIETA 3    │
+           └─────────────────┬─────────────────┘
+                             │
+┌────────────────────────────▼─────────────────────────────────────┐
+│  PO SESJI (~15 min)                                              │
+│  PostSessionSummaryPage: ranking + eksport danych                │
+│  Wywiad częściowo ustrukturyzowany (~10 min) – notatki lub audio │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-**Łączny czas sesji:** ~45–55 minut
+**Łączny czas sesji:** ~45–60 minut
 
 ---
 
@@ -64,45 +64,57 @@ Badanie porównuje trzy warianty agentów AI (Deterministyczny, Afektywny, Kogni
 
 Wyświetlana przed pierwszym blokiem:
 - Pole tekstowe: **ID uczestnika** (format: `P01`, `P02`, ...)
-- Picker kolejności agentów (6 permutacji, patrz kontrabalansowanie)
-- Przycisk "Rozpocznij badanie" → przejście do `GamePage`
+- Picker: **Kolejność agentów** (6 permutacji – patrz kontrabalansowanie)
+- Przycisk „Rozpocznij badanie" → przejście do `GamePage`
+- Opcjonalnie: krótka instrukcja mechaniki push-to-talk
 
 ### `Views/PostAgentSurveyPage.xaml`
 
-Wyświetlana po każdym bloku (3× w sesji). Parametr: `agentId` aktualnie ocenianego agenta.
+Wyświetlana automatycznie po naciśnięciu „Stop" przez badacza (3× w sesji). Parametr: `agentId`.
+
+Sekcje:
+1. UEQ-S (8 par, skala suwakowa -3..+3)
+2. MOS (4 pytania, RadioButton 1..5)
+3. Pytanie otwarte (multiline TextEditor, opcjonalne)
+4. Przycisk „Dalej" → kolejny blok lub PostSessionSummaryPage
 
 ### `Views/PostSessionSummaryPage.xaml`
 
 Wyświetlana po trzecim bloku:
 - Ranking: „Który agent był najbardziej angażujący?" (RadioButton 1 z 3)
+- Opcjonalnie: NASA-TLX (6 suwaków 0–100)
 - Przycisk „Eksportuj wszystkie dane" → `Share.RequestAsync(CSV + JSON)`
 
 ---
 
 ## Kwestionariusz UEQ-S (po każdym agencie)
 
-**User Experience Questionnaire – Short version, 8 pozycji, skala semantyczna -3 do +3**
+**User Experience Questionnaire – Short version (Schrepp et al., 2017)**
 
-Każda pozycja to para bipolarnych przymiotników. Uczestnik zaznacza pozycję na 7-punktowej skali.
+8 bipolarnych par, skala semantyczna: -3 (lewy biegun) do +3 (prawy biegun). Uczestnik zaznacza na 7-punktowej skali.
 
-| # | Lewy biegun | Prawy biegun | Wymiar | Uwagi |
-|---|-------------|-------------|--------|-------|
+| # | Lewy biegun | Prawy biegun | Wymiar | Korekta |
+|---|-------------|-------------|--------|---------|
 | 1 | uciążliwy | przyjemny | Pragmatyczny | — |
 | 2 | nieprzejrzysty | przejrzysty | Pragmatyczny | — |
-| 3 | twórczy | banalny | Hedoniczny | **skala odwrócona** |
-| 4 | łatwy do nauki | trudny do nauki | Pragmatyczny | **skala odwrócona** |
+| 3 | twórczy | banalny | Hedoniczny | **odwrócona** |
+| 4 | łatwy do nauki | trudny do nauki | Pragmatyczny | **odwrócona** |
 | 5 | wartościowy | gorszy | Hedoniczny | — |
 | 6 | nudny | ekscytujący | Hedoniczny | — |
 | 7 | nieinteresujący | interesujący | Hedoniczny | — |
 | 8 | nieprzewidywalny | przewidywalny | Pragmatyczny | — |
 
-**Obliczanie wyników:**
-- Dla pozycji ze skalą odwróconą (3, 4): wynik = -wynik_zaznaczony
-- UEQ Pragmatyczny = średnia pozycji 1, 2, 4, 8 (po korekcji odwróceń)
-- UEQ Hedoniczny = średnia pozycji 3, 5, 6, 7 (po korekcji odwróceń)
-- UEQ Ogólny = średnia wszystkich 8 pozycji
+### Obliczanie wyników
 
-Wartość > 0.8 wskazuje na pozytywną ocenę; wartość < -0.8 na negatywną.
+```
+Dla pozycji odwróconych (3, 4): wynik_skorygowany = -wynik_zaznaczony
+
+UEQ Pragmatyczny = średnia(poz_1, poz_2, poz_4_skor, poz_8)
+UEQ Hedoniczny   = średnia(poz_3_skor, poz_5, poz_6, poz_7)
+UEQ Ogólny       = średnia wszystkich 8 (po korekcji)
+```
+
+**Interpretacja:** > +0.8 = pozytywna ocena; -0.8..+0.8 = neutralna; < -0.8 = negatywna.
 
 ---
 
@@ -117,34 +129,33 @@ Wartość > 0.8 wskazuje na pozytywną ocenę; wartość < -0.8 na negatywną.
 | 3 | Przyjemność słuchania | Bardzo nieprzyjemny | Bardzo przyjemny |
 | 4 | Adekwatność do klimatu gry | Zupełnie nieadekwatny | Bardzo adekwatny |
 
-**MOS Mean = średnia 4 pozycji** (zakres 1.0–5.0)
-
-Próg akceptowalności dla badań TTS: MOS ≥ 3.5
+**MOS Mean = suma(4 pozycji) / 4**  (zakres 1.0–5.0)  
+Próg akceptowalności dla badań TTS: MOS ≥ 3.5 (standard ITU-T P.800)
 
 ---
 
 ## Pytanie otwarte (po każdym agencie)
 
-> „Jakie wrażenie wywarł na Tobie ten asystent AI? Co było dla Ciebie najważniejsze?"
+> „Jakie wrażenie wywarł na Tobie ten asystent AI? Co było dla Ciebie najważniejsze w tej interakcji?"
 
-Odpowiedź tekstowa, opcjonalna. Zapisywana jako `openComment` w pliku JSON.
+Odpowiedź tekstowa, opcjonalna. Zapisywana jako `openComment` w pliku JSON ankiety.
 
 ---
 
 ## Kontrabalansowanie kolejności agentów
 
-Aby wyeliminować efekt kolejności, uczestnicy przydzielani są do 6 permutacji metodą **latin square 3×3**:
+Aby wyeliminować efekty kolejności (order effects, carry-over effects), uczestnicy przydzielani są do 6 permutacji metodą **pełnego latin square 3×3**:
 
-| Grupa | Kolejność |
-|-------|-----------|
-| G1 | DET → AFF → COG |
-| G2 | DET → COG → AFF |
-| G3 | AFF → DET → COG |
-| G4 | AFF → COG → DET |
-| G5 | COG → DET → AFF |
-| G6 | COG → AFF → DET |
+| Grupa | Kolejność | Uczestnicy |
+|-------|-----------|-----------|
+| G1 | DET → AFF → COG | P01, P07, P13, P19, ... |
+| G2 | DET → COG → AFF | P02, P08, P14, P20, ... |
+| G3 | AFF → DET → COG | P03, P09, P15, ... |
+| G4 | AFF → COG → DET | P04, P10, P16, ... |
+| G5 | COG → DET → AFF | P05, P11, P17, ... |
+| G6 | COG → AFF → DET | P06, P12, P18, ... |
 
-Uczestnik P01 → G1, P02 → G2, ..., P07 → G1, itp.
+Przydzielenie: uczestnik P0N → grupa G((N-1) mod 6 + 1).
 
 ---
 
@@ -176,7 +187,7 @@ Plik tworzony w `FileSystem.AppDataDirectory/survey_{participantId}_{yyyyMMdd}.j
       "ueqHedonic": 1.75,
       "mos": [4, 4, 4, 3],
       "mosMean": 3.75,
-      "openComment": "Głos brzmiał bardziej dramatycznie."
+      "openComment": "Głos brzmiał bardziej dramatycznie przy walce."
     },
     {
       "agentId": "cognitive",
@@ -205,14 +216,14 @@ Plik tworzony w `FileSystem.AppDataDirectory/survey_{participantId}_{yyyyMMdd}.j
 
 ## Minimalna liczebność próby
 
-Dla planu wewnątrzosobowego (3 warunki), zakładając:
+Dla planu wewnątrzosobowego (3 warunki, ANOVA RM):
 - α = 0.05 (poziom istotności)
 - Moc = 0.80
-- Efekt średni (η²p = 0.06, odpowiednik f = 0.25 Cohena)
+- Efekt średni: η²p = 0.06 (f = 0.25 Cohena)
+- Obliczenia: G*Power 3.1, test F – ANOVA RM
 
-Minimalna N = **20 uczestników** (obliczenia z G*Power 3.1, test F – ANOVA RM).
-
-Rekrutacja docelowa: 24–25 (margines na braki danych).
+**Minimalne N = 20 uczestników**  
+Docelowe N = 24–25 (margines na braki danych i wykluczenia).
 
 ---
 
@@ -220,29 +231,57 @@ Rekrutacja docelowa: 24–25 (margines na braki danych).
 
 ### Metryki obiektywne (TTFT, Audio-to-Audio, MOS)
 
-1. Test Shapiro-Wilka dla normalności reszt
-2. **ANOVA z powtarzanymi pomiarami** (pakiet `ez` w R lub `pingouin` w Python)
-3. Testy post-hoc Tukey HSD dla parami: DET vs AFF, DET vs COG, AFF vs COG
-4. Wielkość efektu: η²p (eta kwadrat cząstkowe) lub Cohen's d dla porównań parami
+1. Test **Shapiro-Wilka** dla normalności reszt (per agent)
+2. Jeśli normalność: **ANOVA z powtarzanymi pomiarami** (pakiet `ez` w R lub `pingouin` w Python)
+3. Jeśli brak normalności: **Friedman test** + Wilcoxon signed-rank z korektą Bonferroniego
+4. Porównania parami: Tukey HSD (ANOVA) lub Wilcoxon (α_kor = 0.05/3 = 0.017)
+5. Wielkość efektu: η²p (cząstkowe) lub d Cohena dla par
+
+```python
+# Python (pingouin)
+import pingouin as pg
+aov = pg.rm_anova(data=turns, dv='TTFT', within='AgentId', subject='SessionId')
+print(aov)
+posthoc = pg.pairwise_tests(data=turns, dv='TTFT', within='AgentId',
+                             subject='SessionId', padjust='bonf')
+print(posthoc)
+```
 
 ### Metryki subiektywne (UEQ-S)
 
-1. Friedman test (jeśli naruszenie normalności)
-2. Wilcoxon signed-rank test dla porównań parami (z korektą Bonferroniego: α_korygowane = 0.05/3 = 0.017)
+1. Test Shapiro-Wilka
+2. **Friedman test** (skala porządkowa, typowe naruszenie normalności)
+3. Post-hoc: Wilcoxon signed-rank (z korektą Bonferroniego: α = 0.017)
 
 ### Rule Violation Rate
 
-Odsetek tur z naruszeniami reguł gry per agent: chi-kwadrat lub test Cochrana Q.
+Odsetek tur z naruszeniami reguł gry per agent:
+- Test **Cochrana Q** (3 warunki powiązane, dane dychotomiczne)
+- Lub chi-kwadrat dla niezależnych proporcji
 
 ---
 
-## Wywiad częściowo ustrukturyzowany (po sesji)
+## Wywiad częściowo ustrukturyzowany (po sesji, ~10 min)
 
-Czas: ~10 minut. Scenariusz prowadzącego:
+Badacz prowadzi rozmowę wg poniższego scenariusza. Notatki lub nagranie audio (za zgodą uczestnika).
 
-1. „Który agent był najbardziej naturalny w odpowiedziach?"
-2. „Czy zauważyłeś różnicę w głosie między agentami? Jak ją opisujesz?"
-3. „Kiedy agent nie zrozumiał Twojej wypowiedzi – jak na to reagowałeś?"
-4. „Co zmieniłbyś w aplikacji, żeby badanie było wygodniejsze?"
+1. „Który agent był najbardziej **naturalny** w odpowiedziach i dlaczego?"
+2. „Czy zauważyłeś **różnicę w głosie** między agentami? Jak ją opisujesz?"
+3. „Kiedy agent **nie zrozumiał** Twojej wypowiedzi – jak na to reagowałeś?"
+4. „Czy **panel podpowiedzi** (zielone etykiety akcji) był pomocny?"
+5. „Co zmieniłbyś w aplikacji, żeby badanie było **wygodniejsze**?"
 
-Nagrać audio (za zgodą uczestnika) lub robić notatki tekstowe.
+---
+
+## Checklist przed badaniem
+
+- [ ] Klucze API w `AppConfiguration.cs` skonfigurowane
+- [ ] Aplikacja uruchomiona i zweryfikowana (nagranie → transkrypcja → TTS)
+- [ ] Mikrofon działa – przetestuj start/nagraj/wyślij
+- [ ] Panel podpowiedzi wyświetla etykiety po „Start"
+- [ ] Nazwy przedmiotów w ekwipunku (nie IDs): „Złota sakiewka", „Żelazny miecz", „Pieczętowany list"
+- [ ] Nagłówek sceny: „Oberża Pod Krukiem" (nie „s-01")
+- [ ] Plik CSV tworzony po pierwszej turze (sprawdź `%AppData%\Whisperer`)
+- [ ] ID uczestnika ustawiony (np. P01)
+- [ ] Kolejność agentów przydzielona wg tabeli kontrabalansowania
+- [ ] Uczestnik poinformowany o schemacie dwukrokowym w S-02 i S-03

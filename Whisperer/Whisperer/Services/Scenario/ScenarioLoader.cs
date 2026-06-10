@@ -89,7 +89,8 @@ public class ScenarioLoader : IScenarioLoader
             a.NarrativeHint,
             a.Consequence,
             Enum.Parse<EmotionTag>(a.AmbientEmotion, true),
-            a.AmbientIntensity)).ToList();
+            a.AmbientIntensity,
+            a.DisplayLabel)).ToList();
 
         return new SceneDefinition(
             dto.SceneId,
@@ -119,7 +120,7 @@ public class ScenarioLoader : IScenarioLoader
     // DTOs for JSON deserialization
     private record RuleBookDto(int HealthFloor, int HealthCeiling, int InventoryLimit, List<string> KnownItemIds, List<string> KnownNpcIds);
     private record SceneDto(string SceneId, string DisplayName, string NarrativeSeed, string AmbientEmotion, float AmbientIntensity, List<string> AvailableExits, List<SceneActionDto> AvailableActions);
-    private record SceneActionDto(string ActionId, List<string> TriggerKeywords, string NarrativeHint, string Consequence, string AmbientEmotion, float AmbientIntensity);
+    private record SceneActionDto(string ActionId, List<string> TriggerKeywords, string NarrativeHint, string Consequence, string AmbientEmotion, float AmbientIntensity, string DisplayLabel = "");
     private record ItemsDto(List<ItemDefinition> Items);
     private record NpcsDto(List<NpcDefinition> Npcs);
 }

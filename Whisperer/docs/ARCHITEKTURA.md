@@ -3,29 +3,47 @@
 ## Diagram komponentów
 
 ```
-┌───────────────────────────────────────────────────────────────────────┐
-│                            WARSTWA UI                                 │
-│   GamePage.xaml  ←→  GameViewModel  (CommunityToolkit.Mvvm)          │
-└──────────────────────────────┬────────────────────────────────────────┘
-                               │ Commands / ObservableProperties
-┌──────────────────────────────▼────────────────────────────────────────┐
-│                         PIPELINE (OODA)                               │
-│   OodaOrchestrator  ←─  AgentSwitcher  ←─  [DET | AFF | COG]         │
-└──┬──────────────┬──────────────┬──────────────┬───────────────────────┘
-   │              │              │              │
-┌──▼──┐      ┌───▼───┐    ┌─────▼────┐   ┌─────▼─────┐
-│Voice│      │Safety │    │ Matching │   │GameEngine │
-│     │      │Guards │    │          │   │           │
-│ VAD │      │ x4    │    │Keyword   │   │GameState  │
-│ STT │      │       │    │Matcher   │   │RuleBook   │
-│ TTS │      └───────┘    └──────────┘   │Validator  │
-└──┬──┘                                  └─────┬─────┘
-   │                                           │
-┌──▼───────────────────────────────────────────▼─────┐
-│                    SERWISY / INFRA                  │
-│  ScenarioLoader  │  CsvTelemetryLogger              │
-│  AppConfiguration (klucze API)                     │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│                             WARSTWA UI                                   │
+│   GamePage.xaml  ←binding→  GameViewModel  (CommunityToolkit.Mvvm)      │
+│   • NarrativeText, TranscriptionText, PipelineStatus                    │
+│   • PlayerHealth/Mana, InventoryItems, AvailableActionHints             │
+│   • CurrentSceneName, ActiveAgentId, IsSessionActive, IsRecording       │
+│   • Commands: Start/Stop/StartRec/StopRec/SwitchAgent/ExportData        │
+└─────────────────────────────┬────────────────────────────────────────────┘
+                              │ RelayCommands / events
+┌─────────────────────────────▼────────────────────────────────────────────┐
+│                         PIPELINE (OODA)                                  │
+│                                                                          │
+│   OodaOrchestrator                                                       │
+│     events: NarrativeReady, TranscriptionReady, StatusChanged           │
+│     sessionId (8-hex GUID), turnId (Interlocked.Increment)              │
+│          │                                                               │
+│   AgentSwitcher ── Dictionary<string, IAgentBrain>                      │
+│     ActiveAgentId: "deterministic" | "affective" | "cognitive"          │
+│          │                                                               │
+│   ┌──────┴──────────────────┐                                           │
+│   DeterministicAgent        AffectiveAgent         CognitiveAgent        │
+│   (0 LLM)                   (GPT-4o-mini + 4o)     (GPT-4o + FC)        │
+│                                                     GameEnginePlugin     │
+│                                                     14 [KernelFunction]  │
+└──┬──────────┬──────────────────┬───────────────────────────┬────────────┘
+   │          │                  │                           │
+┌──▼──┐   ┌───▼───┐        ┌─────▼────┐               ┌─────▼─────┐
+│Voice│   │Safety │        │ Matching │               │GameEngine │
+│     │   │Guards │        │          │               │           │
+│ VAD │   │x4 seq.│        │Keyword   │               │GameState  │
+│ STT │   │       │        │Matcher   │               │Mutable    │
+│ TTS │   └───────┘        │n-gram    │               │RuleBook   │
+└──┬──┘                    │O(1) dict │               │Validator  │
+   │                       └──────────┘               └─────┬─────┘
+   │                                                         │
+┌──▼─────────────────────────────────────────────────────────▼──────────┐
+│                        SERWISY / INFRA                                  │
+│   ScenarioLoader (ConcurrentDictionary cache, FileSystem.OpenAppPkg)   │
+│   CsvTelemetryLogger (SemaphoreSlim, lazy StreamWriter)                │
+│   AppConfiguration (klucze API – poza repozytorium)                    │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
@@ -34,83 +52,93 @@
 
 ### 1. Abstractions (`Abstractions/`)
 
-Wszystkie zależności między warstwami przechodzą przez interfejsy. Zero cyklicznych zależności.
+Wszystkie zależności między warstwami przechodzą przez interfejsy. Zero cyklicznych zależności. Żaden serwis nie zależy bezpośrednio od konkretnej implementacji innego.
 
-| Interfejs | Odpowiedzialność |
-|-----------|-----------------|
-| `IAgentBrain` | Kontrakt agenta: `ProcessObservation() → AgentAction` |
-| `IGameStateEngine` | Odczyt i zapis stanu gry, walidacja RuleBook |
-| `IVoiceActivityDetector` | Wykrywanie aktywności głosowej, zdarzenie `SpeechDetected` |
-| `ISpeechTranscriber` | Transkrypcja audio → tekst z poziomem pewności |
-| `ISpeechSynthesizer` | Synteza mowy z parametrami emocji; zwraca `(T4, T5)` – znaczniki czasu zmierzone wewnątrz synthesizera |
-| `ISafetyNetGuard` | Jeden guard: `EvaluateAsync() → GuardResult` |
-| `IKeywordMatcher` | Dopasowanie n-gramów do intencji: `Match() → IntentResult` |
-| `IScenarioLoader` | Ładowanie scenariusza z zasobów aplikacji |
-| `ITelemetryLogger` | Logowanie zdarzeń, tur i naruszeń do CSV |
+| Interfejs | Odpowiedzialność | Kluczowa sygnatura |
+|-----------|-----------------|-------------------|
+| `IAgentBrain` | Kontrakt agenta AI | `Task<AgentAction> ProcessObservation(AgentObservation, ct)` |
+| `IGameStateEngine` | Odczyt i zapis stanu gry, zdarzenia zmiany | `GameState GetCurrentState(); event StateChanged` |
+| `IVoiceActivityDetector` | Wykrywanie aktywności głosowej | `event SpeechDetected<AudioBuffer>` |
+| `ISpeechTranscriber` | Transkrypcja audio → tekst z pewnością | `Task<TranscriptionResult> TranscribeAsync(AudioBuffer, ct)` |
+| `ISpeechSynthesizer` | Synteza mowy; zwraca znaczniki czasu T4/T5 | `Task<(T4, T5)> SpeakAsync(text, emotion, intensity, ct)` |
+| `ISafetyNetGuard` | Jeden guard walidacyjny | `Task<GuardResult> EvaluateAsync(TranscriptionResult)` |
+| `IKeywordMatcher` | Dopasowanie n-gramów do intencji | `IntentResult Match(string text)` |
+| `IScenarioLoader` | Ładowanie zasobów scenariusza | `Task<SceneDefinition> LoadSceneAsync(sceneId)` |
+| `ITelemetryLogger` | Logowanie zdarzeń, tur i naruszeń | `void LogTurn(TurnTimestamps); void LogViolation(...)` |
 
 ### 2. Models (`Models/`)
 
-Czyste rekordy danych bez logiki. Wszystkie snapshoty stanu są niemutowalne (`record`).
+Czyste rekordy danych bez logiki. Wszystkie snapshoty stanu gry są niemutowalne (`record`). Wewnętrzny stan mutowalny zamknięty w `GameStateMutable` (w `GameEngine/`).
 
 ```
 Models/
   Agent/
     AgentAction          NarrativeText + Emotion + EmotionIntensity + StateCommands
-    AgentObservation     SessionId + TurnId + Transcription + Intent + GameState
+    AgentObservation     SessionId + TurnId + Transcription + Intent + GameState + T2
     EmotionTag           enum: Neutral | Fear | Anger | Sadness | Joy | Suspense | Triumph
     IntentResult         ActionId + Confidence + IsUnknown; static .Unknown
   Audio/
     AudioBuffer          byte[] Data + SampleRate + Channels + CapturedAt (T0)
   Game/
-    GameState            Snapshot: Player + Inventory + SceneId + WorldFlags + NpcRelations
-    GameStateCommand     Abstract base; 7 concrete types (discriminated union)
-    CommandResult        Success + ViolationReason; static .Ok / .Fail()
+    GameState            Snapshot: Player + Inventory (ReadOnly) + SceneId + WorldFlags + NpcRelations
+    GameStateCommand     abstract record – 7 typów (discriminated union):
+                           ModifyHealthCommand(int Delta)
+                           ModifyManaCommand(int Delta)
+                           AddInventoryCommand(string ItemId)
+                           RemoveInventoryCommand(string ItemId)
+                           SetWorldFlagCommand(string Key, bool Value)
+                           TransitionSceneCommand(string SceneId)
+                           ModifyNpcRelationCommand(string NpcId, int Delta)
+    CommandResult        Success + ViolationReason; static .Ok / .Fail(reason)
     PlayerStats          Health, MaxHealth, Mana, MaxMana
     InventoryItem        ItemId + Quantity
   Scenario/
-    SceneDefinition      SceneId + NarrativeSeed + AmbientEmotion + Actions + Exits
-    SceneAction          ActionId + TriggerKeywords + NarrativeHint + Consequence + Emotion
+    SceneDefinition      SceneId + DisplayName + NarrativeSeed + AmbientEmotion + Actions + Exits
+    SceneAction          ActionId + TriggerKeywords + NarrativeHint + Consequence + Emotion + DisplayLabel
     RuleBook             HealthFloor/Ceiling + InventoryLimit + KnownItemIds/NpcIds
     ItemDefinition       DisplayName + IsBribable + MinBribeAmount + Weight
     NpcDefinition        DisplayName + IsBribable + BaseRelation + FactionId
   Telemetry/
-    TurnTimestamps       SessionId, TurnId, AgentId, T0..T5, IntentActionId, IsUnknown
+    TurnTimestamps       SessionId, TurnId, AgentId, IntentActionId, IsUnknownIntent,
+                         NarrativeLength, T0..T5 (DateTimeOffset)
 ```
+
+**`SceneAction.DisplayLabel`** (opcjonalne pole, `string DisplayLabel = ""`): czytelna dla użytkownika etykieta akcji wyświetlana w panelu podpowiedzi (np. `"Przekup strażnika"` zamiast `"bribe_guard"`). Pobierana z pola `"displayLabel"` w pliku JSON sceny.
 
 ### 3. Services (`Services/`)
 
-Implementacje infrastrukturalne. Wszystkie zarejestrowane jako **Singleton** w DI.
+Wszystkie serwisy zarejestrowane jako **Singleton** w DI.
 
 #### Voice
 
 | Klasa | Opis |
 |-------|------|
-| `ManualVadService` | Push-to-talk: `StartRecordingAsync()` / `StopRecordingAsync()`. T0 = moment zatrzymania nagrania. Zdarzenie `SpeechDetected` przekazuje `AudioBuffer` do orchestratora. |
-| `WhisperTranscriber` | POST do `api.openai.com/v1/audio/transcriptions`, model `whisper-1`, język `pl`, format `verbose_json`. Confidence = średnia `avg_logprob` segmentów, mapowana z [-1,0] na [0,1]. |
-| `ElevenLabsSynthesizer` | POST do ElevenLabs `v1/text-to-speech/{voiceId}/stream`, model `eleven_multilingual_v2`. Parametry głosu (stability, similarity_boost, style) dobierane według `EmotionTag`. Streaming: `HttpCompletionOption.ResponseHeadersRead`; T4 = moment pierwszych bajtów audio z API; buforuje do 32 KB, następnie ściąga resztę; T5 = tuż przed `player.Play()`. Fallback do `TextToSpeech.Default` gdy brak klucza API; zwraca `(T4, T5)`. |
+| `ManualVadService` | Push-to-talk: `StartRecordingAsync()` / `StopRecordingAsync()`. T0 = `DateTimeOffset.UtcNow` w momencie zatrzymania nagrania. Sprawdza minimum 44 bajtów (nagłówek WAV). Zdarzenie `SpeechDetected<AudioBuffer>`. Zdarzenie `RecordingError<string>` przy błędzie mikrofonu. |
+| `WhisperTranscriber` | POST do `api.openai.com/v1/audio/transcriptions`, model `whisper-1`, język `pl`, format `verbose_json`. Confidence = `1.0 + avg(avg_logprob segmentów)` – mapuje zakres [-1, 0] na [0, 1]. Zwraca `TranscriptionResult(text, confidence, T1, CompletedAt=T2)`. |
+| `ElevenLabsSynthesizer` | Streaming TTS: POST do `/v1/text-to-speech/{voiceId}/stream`, `HttpCompletionOption.ResponseHeadersRead`. Bufor wstępny 32 KB. T4 = pierwsze bajty z API; T5 = przed `player.Play()`. Parametry głosu (stability, similarity_boost, style) dobierane wg `EmotionTag`. Fallback do `TextToSpeech.Default` gdy brak klucza. Zwraca `(T4, T5)`. |
 
-#### Safety (4 guardy)
+#### Safety (4 guardy, uruchamiane sekwencyjnie)
 
-Guardy uruchamiane **sekwencyjnie** przed dopasowaniem intencji. Pierwsze niepowodzenie przerwa przetwarzanie tury.
+Pierwsze niepowodzenie przerywa przetwarzanie tury. Logowany jest wiersz `VIOLATION` w telemetrii, TTS wypowiada „Nie dosłyszałem", tura jest pomijana.
 
-| Guard | Warunek odrzucenia |
-|-------|-------------------|
-| `MinLengthGuard` | Transkrypcja < 2 słów |
-| `ConfidenceThresholdGuard` | Confidence < 0.5 |
-| `OutOfScopeGuard` | Regex: pogoda, wiadomości, matematyka, godzina |
-| `TranscriptionQualityGuard` | Marker `[BLANK_AUDIO]` lub 3+ powtórzenia tego samego słowa |
+| Guard | Klasa | Warunek odrzucenia | Komunikat |
+|-------|-------|--------------------|-----------|
+| MinLength | `MinLengthGuard` | Liczba słów < 2 | `"Transcription too short: N word(s)"` |
+| Confidence | `ConfidenceThresholdGuard` | Confidence < 0.5 | `"Low confidence: 0.XX"` |
+| OutOfScope | `OutOfScopeGuard` | Regex: pogoda, wiadomości, matematyka, godzina | `"Out-of-scope topic detected"` |
+| Quality | `TranscriptionQualityGuard` | Marker `[BLANK_AUDIO]`/`(inaudible)` lub 3+ powtórzenia tego samego słowa pod rząd | `"Audio noise marker detected"` / `"Excessive word repetition detected"` |
 
 #### Matching
 
-`KeywordMatcher` buduje słownik `keyword → actionId` ze słów kluczowych sceny. Dopasowanie przez n-gramy (3 → 2 → 1 słowa, pierwsze trafienie wygrywa). Złożoność: O(1) per lookup w słowniku. Czas < 1 ms.
+`KeywordMatcher` buduje płaski słownik `string → string` (keyword → actionId) ze wszystkich słów kluczowych załadowanej sceny. Dopasowanie przez n-gramy (3 → 2 → 1 słowa, pierwsze trafienie wygrywa). Tokenizacja po białych znakach i znakach interpunkcyjnych. Wyszukiwanie case-insensitive. Złożoność O(1) per lookup. Czas < 1 ms.
 
 #### Scenario
 
-`ScenarioLoader` ładuje pliki JSON z zasobów aplikacji przez `FileSystem.OpenAppPackageFileAsync()`. Cache w `ConcurrentDictionary`. Ścieżki: `Scenarios/rulebook.json`, `Scenarios/scenes/{id}.json`, `Scenarios/items.json`, `Scenarios/npcs.json`.
+`ScenarioLoader` ładuje pliki JSON z zasobów aplikacji przez `FileSystem.OpenAppPackageFileAsync()`. Cache per typ zasobu w `ConcurrentDictionary` (sceny) i prywatnych polach (rulebook, items, npcs). Ścieżki w zasobach: `Scenarios/rulebook.json`, `Scenarios/scenes/{id}.json`, `Scenarios/items.json`, `Scenarios/npcs.json`. Walidacja konsekwencji DSL przy ładowaniu sceny – rzuca `InvalidOperationException` dla nieznanych typów komend. Opcja `PropertyNameCaseInsensitive = true` w `JsonSerializerOptions`.
 
 #### Telemetry
 
-`CsvTelemetryLogger` zapisuje wiersze do pliku `telemetry_{yyyyMMdd_HHmmss}.csv` w `FileSystem.AppDataDirectory`. Thread-safe przez `SemaphoreSlim`. Lazy initialization – plik tworzony przy pierwszym zapisie.
+`CsvTelemetryLogger` zapisuje wiersze do pliku `telemetry_{yyyyMMdd_HHmmss}.csv` w `FileSystem.AppDataDirectory`. Lazy initialization – `StreamWriter` tworzony przy pierwszym `LogTurn`. Thread-safe przez `SemaphoreSlim(1,1)`. Właściwość `FilePath` udostępnia ścieżkę do pliku (dla UI i debugowania).
 
 ### 4. Agents (`Agents/`)
 
@@ -120,20 +148,64 @@ Trzy implementacje `IAgentBrain` + klasy pomocnicze. Szczegóły w [AGENCI.md](A
 
 | Klasa | Opis |
 |-------|------|
-| `GameStateEngine` | Implementacja `IGameStateEngine`. Wewnętrzny stan mutowalny (`GameStateMutable`), odczyty zwracają niemutowalne snapshoty. Operacje zapisu są atomowe (walidacja wszystkich poleceń przed zastosowaniem). Thread-safe: `SemaphoreSlim(1,1)`. |
-| `RuleBookValidator` | Waliduje każde `GameStateCommand` względem `RuleBook`: limit ekwipunku, lista dozwolonych przedmiotów, dostępność przedmiotów do usunięcia. |
-| `GameStateMutable` | Wewnętrzny kontener mutowalnego stanu: Health, Mana, CurrentSceneId, Inventory (lista), WorldFlags (słownik), NpcRelations (słownik). |
+| `GameStateEngine` | Implementacja `IGameStateEngine`. Wewnętrzny mutowalny stan `GameStateMutable`. Odczyty zwracają niemutowalne snapshoty (`GameState`). Thread-safe: `SemaphoreSlim(1,1)`. Inicjalizacja: `InitializeAsync()` – ustawia ekwipunek startowy, relacje NPC, scenę startową. Atomic execute: `ExecuteCommandsAsync` waliduje wszystkie polecenia, a dopiero po walidacji wszystkich stosuje je. |
+| `RuleBookValidator` | Waliduje każde `GameStateCommand` względem `RuleBook`. Wynik: `CommandResult.Ok` lub `CommandResult.Fail(reason)`. |
+| `GameStateMutable` | Kontener mutowalnego stanu: Health=100, MaxHealth=100, Mana=100, MaxMana=100, CurrentSceneId="s-01", Inventory (lista), WorldFlags (słownik), NpcRelations (słownik). Metoda `ToSnapshot()` tworzy niemutowalny `GameState`. |
+
+**Zasady walidacji `RuleBookValidator`:**
+
+| Typ komendy | Warunek odrzucenia | Clampowanie |
+|-------------|-------------------|-------------|
+| `ModifyHealthCommand` | Zawsze OK | Health clampowane do [HealthFloor, HealthCeiling] |
+| `ModifyManaCommand` | Zawsze OK | Mana clampowana do [0, MaxMana] |
+| `AddInventoryCommand` | Inventory.Count ≥ InventoryLimit (10) lub ItemId nie ma w KnownItemIds | — |
+| `RemoveInventoryCommand` | ItemId nie jest w aktualnym ekwipunku | — |
+| `SetWorldFlagCommand` | Zawsze OK | — |
+| `TransitionSceneCommand` | Zawsze OK (wstępna walidacja w `GameEnginePlugin.TransitionToScene`) | — |
+| `ModifyNpcRelationCommand` | Zawsze OK | — |
+
+**`ParseConsequenceString(string)`** – statyczna metoda `GameStateEngine`; parsuje pipe-delimited DSL na `List<GameStateCommand>`. Używana przez `DeterministicAgent` i `AffectiveAgent`.
 
 ### 6. Pipeline (`Pipeline/`)
 
 | Klasa | Opis |
 |-------|------|
-| `OodaOrchestrator` | Główna pętla OODA. Subskrybuje `VAD.SpeechDetected`, uruchamia `ProcessTurnAsync`. Emituje zdarzenia `NarrativeReady`, `TranscriptionReady`, `StatusChanged` dla warstwy UI. |
-| `AgentSwitcher` | Słownik `agentId → IAgentBrain`. Właściwość `ActiveAgentId` przełącza agenta w runtime bez restartu sesji (FR-08). |
+| `OodaOrchestrator` | Główna pętla OODA. Subskrybuje `VAD.SpeechDetected` → uruchamia `ProcessTurnAsync` (fire-and-forget). `sessionId` = 8-znakowy hex GUID generowany przy `StartSessionAsync`. `turnId` inkrementowany przez `Interlocked.Increment`. Emituje zdarzenia: `NarrativeReady`, `TranscriptionReady`, `StatusChanged` dla `GameViewModel`. |
+| `AgentSwitcher` | Słownik `agentId → IAgentBrain` budowany z `IEnumerable<IAgentBrain>` (DI multi-registration). Właściwość `ActiveAgentId` z walidacją. `AvailableAgentIds` zwraca listę kluczy. Zmiana aktywnego agenta w runtime nie przerywa bieżącej sesji (FR-08). |
 
 ### 7. UI (`Views/` + `ViewModels/`)
 
-`GameViewModel` (CommunityToolkit.Mvvm, `[ObservableProperty]`) wiąże dane z `GamePage.xaml`. Wszystkie aktualizacje UI przez `MainThread.BeginInvokeOnMainThread`. Komendy: `StartSession`, `StopSession`, `StartRecording`, `StopRecording`, `SwitchAgent`, `ExportData`.
+**`GameViewModel`** (CommunityToolkit.Mvvm, `[ObservableProperty]`):
+
+| Właściwość / kolekcja | Typ | Opis |
+|----------------------|-----|------|
+| `NarrativeText` | `string` | Tekst narracji; aktualizowany przez `NarrativeReady` |
+| `TranscriptionText` | `string` | Ostatnia transkrypcja; aktualizowany przez `TranscriptionReady` |
+| `PipelineStatus` | `string` | Status pipeline: `"Słuchanie"`, `"Nagrywanie…"`, `"Transkrypcja…"`, `"Wnioskowanie [x]…"`, `"Synteza mowy…"` |
+| `PlayerHealth` / `PlayerMana` | `int` | Aktualne statystyki gracza |
+| `HealthRatio` / `ManaRatio` | `double` | Procenty do pasków postępu |
+| `CurrentSceneName` | `string` | Wyświetlana nazwa sceny (nie ID); ustawiana przez `RefreshHintsAsync` |
+| `ActiveAgentId` | `string` | Aktywny agent: `"deterministic"` / `"affective"` / `"cognitive"` |
+| `IsSessionActive` | `bool` | Sesja aktywna – steruje widocznością elementów UI |
+| `IsRecording` | `bool` | Trwa nagrywanie |
+| `HasTelemetryData` | `bool` | Dostępne dane CSV do eksportu |
+| `InventoryItems` | `ObservableCollection<string>` | Lista nazw (`DisplayName`) przedmiotów w ekwipunku |
+| `AvailableActionHints` | `ObservableCollection<string>` | Etykiety dostępnych akcji bieżącej sceny (`DisplayLabel` lub `ActionId`) |
+
+Metoda `RefreshHintsAsync()` ładuje bieżącą scenę przez `IScenarioLoader`, aktualizuje `CurrentSceneName` i `AvailableActionHints`. Wywoływana przy starcie sesji i przy każdej zmianie stanu gry.
+
+**`GamePage.xaml`** – layout 8 wierszy (Rows: 0=nagłówek, 1=HP/MP, 2=narracja, 3=podpowiedzi, 4=transkrypcja, 5=ekwipunek, 6=kontrolki, 7=eksport):
+
+| Wiersz | Element | Opis |
+|--------|---------|------|
+| Row 0 | `Grid` 2 kolumny | Lewa: `CurrentSceneName`; prawa: `[AgentId]` |
+| Row 1 | `Grid` z paskami | HP bar (czerwony #CC2200) + MP bar (niebieski #1A4A8A) z etykietami i wartościami |
+| Row 2 | `Border` + `ScrollView` | Narracja – czcionka 16pt, pergaminowy kolor #D4C5A9, minimalna wysokość 200 |
+| Row 3 | `StackLayout` + `CollectionView` | Podpowiedzi akcji – poziomy scroll zielonych chipów; widoczne gdy `IsSessionActive` |
+| Row 4 | `StackLayout` | Transkrypcja (szary kursyw) + PipelineStatus |
+| Row 5 | `CollectionView` | Ekwipunek – poziomy scroll czerwonych obramowanych chipów |
+| Row 6 | `Grid` 2 wiersze | Start/Nagraj/Wyślij/Stop + przełącznik agentów (3 przyciski) |
+| Row 7 | `Button` | Eksport danych; widoczny gdy `HasTelemetryData` |
 
 ---
 
@@ -142,41 +214,75 @@ Trzy implementacje `IAgentBrain` + klasy pomocnicze. Szczegóły w [AGENCI.md](A
 ```
 ProcessTurnAsync(AudioBuffer buffer):
 
-1. [Observe]  t0 = buffer.CapturedAt
-              t1 = DateTimeOffset.UtcNow  (STT start)
-              result = await transcriber.TranscribeAsync(buffer)
-              t2 = result.CompletedAt
+1. [Observe]
+   t0 = buffer.CapturedAt  (ustawione przez ManualVadService.StopRecordingAsync)
+   SetStatus("Transkrypcja…")
+   t1 = DateTimeOffset.UtcNow  (przed wysłaniem do Whisper)
+   transcription = await transcriber.TranscribeAsync(buffer)
+   t2 = transcription.CompletedAt  (ustawione wewnątrz WhisperTranscriber)
+   TranscriptionReady(transcription.Text) → UI
 
-2. [Safety]   foreach guard in _guards:
-                if !guard.EvaluateAsync(result).Passed:
-                  telemetry.LogViolation(...)
-                  synthesizer.SpeakAsync("Nie dosłyszałem...")
-                  return  ← odrzucenie tury
+2. [Safety Net – 4 guardy, sekwencyjnie]
+   foreach guard in _guards:
+     result = await guard.EvaluateAsync(transcription)
+     if !result.Passed:
+       telemetry.LogViolation("GUARD_" + guard.GuardName, turnId, agentId, reason)
+       synthesizer.SpeakAsync("Nie dosłyszałem. Spróbuj jeszcze raz.", Neutral, 0.3)
+       SetStatus("Słuchanie")
+       return  ← tura odrzucona
 
-3. [Orient]   intent = matcher.Match(result.Text)
+3. [Orient]
+   intent = matcher.Match(transcription.Text)
+   // IntentResult: ActionId + Confidence + IsUnknown
+   // Algorytm: 3-gram → 2-gram → 1-gram; O(1) dict lookup
 
-4. [Decide]   observation = AgentObservation(sessionId, turnId, text, intent, state, t2)
-              action = await agent.ProcessObservation(observation)
-              t3 = DateTimeOffset.UtcNow
+4. [Decide]
+   SetStatus("Wnioskowanie [agentId]…")
+   state = engine.GetCurrentState()
+   observation = new AgentObservation(sessionId, turnId, text, intent, state, t2)
+   t3Start = DateTimeOffset.UtcNow
+   action = await agentSwitcher.ActiveAgent.ProcessObservation(observation)
+   t3 = DateTimeOffset.UtcNow
+   NarrativeReady(action.NarrativeText) → UI
 
-5. [Act/Game] // DET/AFF: DSL-parsed commands; COG: pusta lista (FC już zmieniło stan)
-              if action.StateCommands.Count > 0:
-                await engine.ExecuteCommandsAsync(action.StateCommands, turnId)
-              // ZAWSZE sprawdzamy zmianę sceny – obejmuje też TransitionToScene przez FC
-              if engine.CurrentSceneId != state.CurrentSceneId:
-                reload scene + reload matcher
+5. [Act – Game State]
+   // DET/AFF: StateCommands zawiera sparsowane polecenia DSL
+   if action.StateCommands.Count > 0:
+     await engine.ExecuteCommandsAsync(action.StateCommands, turnId)
+   // COG: StateCommands jest puste (FC WRITE tools zastosowały zmiany bezpośrednio)
+   
+   // ZAWSZE sprawdzamy zmianę sceny – obejmuje oba przypadki:
+   // • DET/AFF: transition:s-XX z DSL
+   // • COG: TransitionToScene przez FC
+   newSceneId = engine.GetCurrentState().CurrentSceneId
+   if newSceneId != state.CurrentSceneId:
+     newScene = await loader.LoadSceneAsync(newSceneId)
+     matcher.LoadScene(newScene)  ← reload słownika n-gramów
 
-6. [Act/TTS]  (t4, t5) = await synthesizer.SpeakAsync(action.NarrativeText, ...)
-              // T4, T5 zmierzone wewnątrz ElevenLabsSynthesizer (streaming)
+6. [Act – TTS]
+   SetStatus("Synteza mowy…")
+   (t4, t5) = await synthesizer.SpeakAsync(
+       action.NarrativeText, action.Emotion, action.EmotionIntensity)
+   // T4 = pierwsze bajty audio z ElevenLabs stream
+   // T5 = tuż przed player.Play() po zebraniu bufora 32 KB + drain reszty
 
-7. [Telemetry] telemetry.LogTurn(TurnTimestamps(t0..t5, ...))
+7. [Telemetry]
+   telemetry.LogTurn(TurnTimestamps(
+       sessionId, turnId, agentId,
+       intent.ActionId, intent.IsUnknown,
+       action.NarrativeText.Length,
+       t0, t1, t2, t3, t4, t5))
+
+8. [Cleanup]
+   SetStatus("Słuchanie")
+   ← gotowy na kolejną turę
 ```
 
 ---
 
 ## Rejestracja DI (`MauiProgram.cs`)
 
-Wszystkie serwisy jako **Singleton** (jeden egzemplarz na cały czas życia aplikacji). UI jako **Transient**.
+Wszystkie serwisy jako **Singleton** (jeden egzemplarz przez cały czas życia aplikacji). UI jako **Transient** (nowa instancja per nawigacja).
 
 ```csharp
 // Audio
@@ -200,7 +306,7 @@ services.AddSingleton<IVoiceActivityDetector>(sp => sp.GetRequiredService<Manual
 services.AddSingleton<ISpeechTranscriber, WhisperTranscriber>();
 services.AddSingleton<ISpeechSynthesizer, ElevenLabsSynthesizer>();
 
-// HTTP (osobne klienty dla każdego zewnętrznego API)
+// HTTP (osobne named/typed klienty per zewnętrzne API)
 services.AddHttpClient<WhisperTranscriber>();
 services.AddHttpClient<ElevenLabsSynthesizer>();
 services.AddHttpClient("openai", client => {
@@ -227,17 +333,38 @@ services.AddTransient<GamePage>();
 ```
 
 **Uzasadnienie Singleton vs Transient:**
-- Singletony: serwisy utrzymują stan (silnik gry, telemetria, matcher) lub są kosztowne w inicjalizacji (agenci z połączeniami HTTP).
-- Transient: `GameViewModel` i `GamePage` – tworzone raz na nawigację, bez globalnego stanu.
+- **Singleton:** serwisy utrzymują stan (silnik gry, telemetria, matcher, loader cache) lub są kosztowne w inicjalizacji (agenci z połączeniami HTTP, Semantic Kernel).
+- **Transient:** `GameViewModel` i `GamePage` – nie mają globalnego stanu; tworzone raz per nawigacja.
+
+**Uwaga na `CognitiveAgent`:** Choć sam agent jest Singletonem, `Kernel` Semantic Kernel jest tworzony **per tura** wewnątrz `BuildKernel(sessionId, turnId)`. Jest to celowe – umożliwia wstrzyknięcie do `GameEnginePlugin` właściwego `turnId` dla bieżącej tury.
 
 ---
 
 ## Obsługa błędów
 
-| Scenariusz | Reakcja |
-|-----------|---------|
-| Whisper HTTP error | Log VIOLATION, TTS "nie dosłyszałem", kontynuacja sesji |
-| ElevenLabs error | Fallback do `TextToSpeech.Default.SpeakAsync()` |
-| Wyjątek w agencie | `FallbackHandler.GetErrorFallback()`, log PIPELINE_ERROR |
-| Mikrofon niedostępny | Zdarzenie `RecordingError` → `DisplayAlert` w UI |
-| Pusta transkrypcja (< 44 B WAV) | `RecordingError` z komunikatem "Nagranie jest puste" |
+| Scenariusz | Zachowanie |
+|-----------|-----------|
+| Guard nie przeszedł | Log `GUARD_*` VIOLATION, TTS „Nie dosłyszałem", kontynuacja sesji |
+| Whisper HTTP error | Wyjątek propaguje do `catch` w `ProcessTurnAsync` → log `PIPELINE_ERROR` → TTS fallback |
+| ElevenLabs HTTP error | Wyjątek w `SpeakAsync` → propaguje → TTS `TextToSpeech.Default.SpeakAsync` (fallback) |
+| Pusty klucz API | Fallback do wbudowanego TTS; CognitiveAgent/AffectiveAgent działają jak DeterministicAgent |
+| Wyjątek w agencie | `catch` w `ProcessObservation` → `FallbackHandler.GetErrorFallback()` |
+| Wyjątek w `ProcessTurnAsync` | `catch(Exception)` → log `PIPELINE_ERROR` → TTS „Narracja się urywa" |
+| Mikrofon niedostępny | `RecordingError` event → `DisplayAlert` w UI, `IsRecording = false` |
+| Puste nagranie (< 44 B WAV) | `RecordingError` event z komunikatem „Nagranie jest puste" |
+| `StateCommands` odrzucone przez RuleBook | `CommandResult.Fail(reason)` → `_engine.ExecuteCommandsAsync` loguje `RULE_VIOLATION` |
+| FC WRITE odrzucone przez RuleBook | `GameEnginePlugin` loguje `RULE_VIOLATION_FC`, zwraca `[REJECTED]` do LLM |
+
+---
+
+## Decyzje projektowe
+
+| Decyzja | Uzasadnienie |
+|---------|-------------|
+| Push-to-talk zamiast VAD automatycznego | Eliminuje fałszywe aktywacje; T0 jest precyzyjnie zdefiniowane |
+| Semantic Kernel per tura (nie singleton) | Umożliwia wstrzyknięcie `turnId` do `GameEnginePlugin` per tura |
+| Streaming ElevenLabs (`/stream`) | Zmniejsza T4 (oczekiwanie na pierwszy bajt) vs. download pełnego pliku |
+| Bufor 32 KB przed odtwarzaniem | Plugin.Maui.Audio nie obsługuje streamu czytanego na bieżąco; 32 KB ≈ 2s MP3 128kbps |
+| Client-side telemetria (bez serwera) | Eliminuje zmienne zakłócające latencję sieciową w pomiarach |
+| `StateCommands = []` dla CognitiveAgent | FC WRITE tools bezpośrednio modyfikują stan; uniknięcie podwójnego aplikowania zmian |
+| Zawsze sprawdzana zmiana sceny w OODA | Obsługuje zarówno DSL `transition:` (DET/AFF) jak i `TransitionToScene` przez FC (COG) |
