@@ -25,7 +25,7 @@
             Row 2 ("*") gives the narrative area a minimum height of 200;
             the ScrollView parent handles overflow on smaller screens.
         -->
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto"
               Padding="16,12"
               RowSpacing="10"
               MaximumWidthRequest="520"
@@ -82,8 +82,30 @@
                 </ScrollView>
             </Border>
 
+            <!-- ─── Available actions (hints) ─── -->
+            <StackLayout Grid.Row="3" Spacing="3"
+                         IsVisible="{Binding IsSessionActive}">
+                <Label Text="Co możesz zrobić:"
+                       FontSize="10" TextColor="#555555" FontAttributes="Italic"/>
+                <CollectionView ItemsSource="{Binding AvailableActionHints}"
+                                HeightRequest="32">
+                    <CollectionView.ItemsLayout>
+                        <LinearItemsLayout Orientation="Horizontal" ItemSpacing="5"/>
+                    </CollectionView.ItemsLayout>
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                            <Border BackgroundColor="#0D1A0D" Stroke="#2A4A2A"
+                                    StrokeThickness="1" Padding="8,3">
+                                <Border.StrokeShape><RoundRectangle CornerRadius="4"/></Border.StrokeShape>
+                                <Label Text="{Binding .}" FontSize="11" TextColor="#7ABF7A"/>
+                            </Border>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+            </StackLayout>
+
             <!-- ─── Transcription + pipeline status ─── -->
-            <StackLayout Grid.Row="3" Spacing="3">
+            <StackLayout Grid.Row="4" Spacing="3">
                 <Label Text="{Binding TranscriptionText}"
                        FontSize="12" TextColor="#666666"
                        FontAttributes="Italic"
@@ -94,7 +116,7 @@
             </StackLayout>
 
             <!-- ─── Inventory ─── -->
-            <CollectionView Grid.Row="4"
+            <CollectionView Grid.Row="5"
                             ItemsSource="{Binding InventoryItems}"
                             HeightRequest="36">
                 <CollectionView.ItemsLayout>
@@ -112,7 +134,7 @@
             </CollectionView>
 
             <!-- ─── Controls ─── -->
-            <Grid Grid.Row="5" RowDefinitions="Auto,Auto" RowSpacing="8">
+            <Grid Grid.Row="6" RowDefinitions="Auto,Auto" RowSpacing="8">
 
                 <!-- Session + mic buttons -->
                 <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
@@ -169,7 +191,7 @@
             </Grid>
 
             <!-- ─── Export button (visible after session ends and telemetry file exists) ─── -->
-            <Button Grid.Row="6"
+            <Button Grid.Row="7"
                     Text="Eksportuj dane sesji"
                     Command="{Binding ExportDataCommand}"
                     IsVisible="{Binding HasTelemetryData}"

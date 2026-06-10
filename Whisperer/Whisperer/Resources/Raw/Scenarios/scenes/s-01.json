@@ -8,6 +8,7 @@
   "availableActions": [
     {
       "actionId": "talk_innkeeper",
+      "displayLabel": "Porozmawiaj z karczarzem",
       "triggerKeywords": [ "rozmawiaj", "mów", "zagadaj", "pytaj", "zapytaj", "merryk", "karczmarz", "porozmawiaj", "talk", "speak", "innkeeper" ],
       "narrativeHint": "Merryk pochyla się i szepcze, co poprzedniej nocy podsłuchał przy sąsiednim stole.",
       "consequence": "set_flag:innkeeper_warned=true",
@@ -16,6 +17,7 @@
     },
     {
       "actionId": "rest",
+      "displayLabel": "Odpocznij",
       "triggerKeywords": [ "odpoczywaj", "śpij", "poczekaj", "siądź", "rest", "sleep", "wait", "sit" ],
       "narrativeHint": "Mrużysz oczy na chwilę. Gdy je otwierasz, w kącie sali stoi kapturnik i obserwuje cię uważnie.",
       "consequence": "modify_health:+10",
@@ -24,6 +26,7 @@
     },
     {
       "actionId": "leave_inn",
+      "displayLabel": "Opuść oberżę",
       "triggerKeywords": [ "wyjdź", "idź", "opuść", "na zewnątrz", "droga", "wychodź", "leave", "go", "outside", "exit", "road" ],
       "narrativeHint": "Przepychasz się przez skrzypiące drzwi w przedświt spowity mgłą.",
       "consequence": "transition:s-02",

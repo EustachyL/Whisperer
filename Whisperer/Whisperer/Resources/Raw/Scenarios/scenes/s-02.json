@@ -8,6 +8,7 @@
   "availableActions": [
     {
       "actionId": "fight_bandit",
+      "displayLabel": "Walcz z bandytą",
       "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "uderz", "fight", "attack", "draw", "sword", "strike", "kill" ],
       "narrativeHint": "Stal dzwoni o stal. Bandyta jest sprawny, lecz ty jesteś zdesperowany.",
       "consequence": "modify_health:-20",
@@ -16,7 +17,8 @@
     },
     {
       "actionId": "bribe_bandit",
-      "triggerKeywords": [ "przekuп", "zapłać", "daj", "złoto", "monety", "sakiewka", "bribe", "pay", "gold", "coins", "offer" ],
+      "displayLabel": "Przekup bandytę",
+      "triggerKeywords": [ "przekup", "zapłać", "daj", "złoto", "monety", "sakiewka", "bribe", "pay", "gold", "coins", "offer" ],
       "narrativeHint": "Rzucasz sakiewką monet. Bandyta łapie ją, kiwa głową i usuwa się z drogi.",
       "consequence": "remove_item:gold_coin_pouch",
       "ambientEmotion": "Neutral",
@@ -24,6 +26,7 @@
     },
     {
       "actionId": "run_past_bandit",
+      "displayLabel": "Uciekaj",
       "triggerKeywords": [ "uciekaj", "biegnij", "pędź", "wymknij", "omiń", "run", "flee", "sprint", "dodge", "slip", "past" ],
       "narrativeHint": "Kucasz i rzucasz się do biegu. Ostrze muska twoje ramię.",
       "consequence": "modify_health:-5",
@@ -32,6 +35,7 @@
     },
     {
       "actionId": "continue_road",
+      "displayLabel": "Idź do bramy",
       "triggerKeywords": [ "kontynuuj", "dalej", "miasto", "brama", "naprzód", "continue", "city", "gate", "forward", "proceed" ],
       "narrativeHint": "Z wolną drogą mury Arenveil wyrastają przed tobą.",
       "consequence": "transition:s-03",

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Whisperer.Abstractions;
 using Whisperer.Pipeline;
 using Whisperer.Services.Voice;
+using Whisperer.Services.Scenario;
 
 namespace Whisperer.ViewModels;
 
@@ -15,6 +16,7 @@ public partial class GameViewModel : ObservableObject
     private readonly IGameStateEngine _engine;
     private readonly ManualVadService _vad;
     private readonly ITelemetryLogger _telemetry;
+    private readonly IScenarioLoader _loader;
 
     [ObservableProperty] private string _narrativeText = "Naciśnij Start, aby rozpocząć sesję.";
     [ObservableProperty] private string _transcriptionText = "";
@@ -35,16 +37,19 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty] private bool _hasTelemetryData;
 
     public ObservableCollection<string> InventoryItems { get; } = [];
+    public ObservableCollection<string> AvailableActionHints { get; } = [];
     public IReadOnlyList<string> AvailableAgents => _agentSwitcher.AvailableAgentIds;
 
     public GameViewModel(OodaOrchestrator orchestrator, AgentSwitcher agentSwitcher,
-                         IGameStateEngine engine, ManualVadService vad, ITelemetryLogger telemetry)
+                         IGameStateEngine engine, ManualVadService vad,
+                         ITelemetryLogger telemetry, IScenarioLoader loader)
     {
         _orchestrator = orchestrator;
         _agentSwitcher = agentSwitcher;
         _engine = engine;
         _vad = vad;
         _telemetry = telemetry;
+        _loader = loader;
 
         _orchestrator.NarrativeReady += (_, text) =>
             MainThread.BeginInvokeOnMainThread(() => NarrativeText = text);
@@ -56,7 +61,11 @@ public partial class GameViewModel : ObservableObject
             MainThread.BeginInvokeOnMainThread(() => PipelineStatus = status);
 
         _engine.StateChanged += (_, _) =>
-            MainThread.BeginInvokeOnMainThread(RefreshGameState);
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                RefreshGameState();
+                _ = RefreshHintsAsync();
+            });
 
         _vad.RecordingError += (_, msg) =>
             MainThread.BeginInvokeOnMainThread(async () =>
@@ -90,6 +99,7 @@ public partial class GameViewModel : ObservableObject
         IsSessionActive = true;
         await _orchestrator.StartSessionAsync();
         RefreshGameState();
+        await RefreshHintsAsync();
     }
 
     [RelayCommand]
@@ -157,8 +167,20 @@ public partial class GameViewModel : ObservableObject
 
         InventoryItems.Clear();
         foreach (var item in state.Inventory)
-            InventoryItems.Add(item.ItemId);
+            InventoryItems.Add(_engine.GetItemProperties(item.ItemId)?.DisplayName ?? item.ItemId);
+    }
 
-        CurrentSceneName = state.CurrentSceneId;
+    private async Task RefreshHintsAsync()
+    {
+        var sceneId = _engine.GetCurrentState().CurrentSceneId;
+        var scene = await _loader.LoadSceneAsync(sceneId);
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            CurrentSceneName = scene.DisplayName;
+            AvailableActionHints.Clear();
+            foreach (var action in scene.AvailableActions)
+                AvailableActionHints.Add(
+                    string.IsNullOrEmpty(action.DisplayLabel) ? action.ActionId : action.DisplayLabel);
+        });
     }
 }

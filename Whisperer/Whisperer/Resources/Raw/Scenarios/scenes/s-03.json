@@ -8,6 +8,7 @@
   "availableActions": [
     {
       "actionId": "bribe_guard",
+      "displayLabel": "Przekup strażnika",
       "triggerKeywords": [ "przekup", "zapłać", "złoto", "monety", "daj", "pieniądze", "bribe", "pay", "gold", "coins", "money", "offer", "buy" ],
       "narrativeHint": "Kapitan chowa monety bez mrugnięcia okiem i kiwa głową, żebyś przeszedł.",
       "consequence": "remove_item:gold_coin_pouch|set_flag:entered_via_bribe=true",
@@ -16,6 +17,7 @@
     },
     {
       "actionId": "fight_guard",
+      "displayLabel": "Walcz ze strażnikiem",
       "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "siłą", "fight", "attack", "draw", "sword", "force", "rush" ],
       "narrativeHint": "Dzwony alarmowe biją. Przebijasz się, lecz odnosisz poważną ranę.",
       "consequence": "modify_health:-40|set_flag:entered_via_combat=true",
@@ -24,6 +26,7 @@
     },
     {
       "actionId": "diplomacy_guard",
+      "displayLabel": "Pokaż list królewski",
       "triggerKeywords": [ "rozmawiaj", "pokaż", "list", "królewski", "dyplomacja", "przekonaj", "talk", "speak", "letter", "show", "royal", "diplomat", "persuade" ],
       "narrativeHint": "Wyciągasz królewski list. Oczy kapitana rozszerzają się – cofa się i salutuje.",
       "consequence": "set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true",
@@ -32,6 +35,7 @@
     },
     {
       "actionId": "enter_city",
+      "displayLabel": "Wejdź do miasta",
       "triggerKeywords": [ "wejdź", "idź", "miasto", "przez", "wewnątrz", "enter", "city", "inside", "through", "go", "proceed" ],
       "narrativeHint": "Przekraczasz bramę i wchodzisz do miasta Arenveil.",
       "consequence": "transition:s-04",

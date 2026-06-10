@@ -8,6 +8,7 @@
   "availableActions": [
     {
       "actionId": "reveal_letter",
+      "displayLabel": "Ujawnij list",
       "triggerKeywords": [ "pokaż", "list", "ujawnij", "prawda", "reveal", "letter", "show", "present", "expose", "truth" ],
       "narrativeHint": "Królewski list błyszczy w świetle pochodni. Dwór wybucha okrzykami.",
       "consequence": "set_flag:ending_diplomatic=true",
@@ -16,6 +17,7 @@
     },
     {
       "actionId": "challenge_king",
+      "displayLabel": "Wyzwij króla",
       "triggerKeywords": [ "wyzwij", "walcz", "atak", "miecz", "pojedynek", "challenge", "fight", "duel", "draw", "sword", "battle" ],
       "narrativeHint": "Stal spotyka stal przed tronem. Los Arenveil waży się na ostrzu twego miecza.",
       "consequence": "set_flag:ending_combat=true",
@@ -24,6 +26,7 @@
     },
     {
       "actionId": "negotiate",
+      "displayLabel": "Negocjuj pokój",
       "triggerKeywords": [ "negocjuj", "umowa", "rozmawiaj", "ugoda", "negotiate", "deal", "compromise", "talk", "bargain", "speak" ],
       "narrativeHint": "Słowa uderzają mocniej niż stal. Kruchy pokój rodzi się z popiołów.",
       "consequence": "set_flag:ending_negotiated=true",

@@ -175,4 +175,99 @@ Scena S-03 jest centralnym węzłem badawczym – dostarcza trzy różne ścież
 | `diplomacy_guard` | `royal_letter` w ekwipunku | `modify_npc:gate_guard_captain=+20 \| set_flag:entered_via_diplomacy=true \| transition:s-04` | Test Kognitywnego (improwizacja) |
 | `enter_city` | flaga `entered_via_*=true` | `transition:s-04` | Nawigacja po wykonaniu akcji |
 
-Flagi świata (`entered_via_bribe`, `entered_via_force`, `entered_via_diplomacy`) umożliwiają Agentowi Kognitywnemu dostosowanie narracji w S-04 do wybranej ścieżki.
+Flagi świata (`entered_via_bribe`, `entered_via_combat`, `entered_via_diplomacy`) umożliwiają Agentowi Kognitywnemu dostosowanie narracji w S-04 do wybranej ścieżki.
+
+---
+
+## Przewodnik przejścia scenariusza (Agent Deterministyczny)
+
+Instrukcja dla badacza lub uczestnika pilotażu. Opisuje **co powiedzieć** na każdym etapie, jaki jest wynik i jak dojść do zakończenia. Dotyczy Agenta Deterministycznego (`DeterministicAgent`) – odpowiedzi są dosłownym `narrativeHint` z pliku JSON sceny.
+
+### Ekwipunek startowy
+
+Gracz zaczyna z trzema przedmiotami (inicjalizowane w `GameStateEngine.InitializeAsync()`):
+
+| ID | Nazwa | Uwaga |
+|----|-------|-------|
+| `gold_coin_pouch` | Złota sakiewka (50 monet) | Potrzebna do przekupstwa bandyty lub strażnika |
+| `iron_sword` | Żelazny miecz | Nie używany w konsekwencjach DSL, ale widoczny w ekwipunku |
+| `royal_letter` | Pieczętowany list królewski | Klucz do ścieżki dyplomatycznej w S-03 |
+
+---
+
+### S-01 – Oberża Pod Krukiem
+
+Scena wstępna, brak zagrożenia. Dostępne akcje:
+
+| Co powiedzieć | Przykładowe słowa kluczowe | Wynik |
+|---|---|---|
+| Porozmawiaj z karczarzem | „rozmawiaj", „karczmarz", „zagadaj" | Narracja z ostrzeżeniem; flaga `innkeeper_warned=true` |
+| Odpocznij | „odpoczywaj", „śpij", „poczekaj" | HP +10 |
+| **Opuść oberżę** | „wyjdź", „opuść", „droga", „idź" | **→ Przejście do S-02** |
+
+> Akcja `Odpocznij` to jedyna okazja na odzyskanie HP przed konfrontacją z bandytą. Rekomendowane na początku pilotażu.
+
+---
+
+### S-02 – Leśna Droga do Arenveil
+
+Konfrontacja z bandytą. **Uwaga:** akcje wobec bandyty (walka/przekup/ucieczka) **nie wyzwalają przejścia do S-03**. Po każdej z nich należy osobno powiedzieć frazę z `Idź do bramy`.
+
+| Co powiedzieć | Przykładowe słowa kluczowe | Wynik |
+|---|---|---|
+| Walcz z bandytą | „walcz", „miecz", „atakuj" | HP −20 (bez przejścia) |
+| Przekup bandytę | „złoto", „daj", „sakiewka", „zapłać" | Traci `gold_coin_pouch` (bez przejścia) |
+| Uciekaj | „uciekaj", „biegnij", „wymknij" | HP −5 (bez przejścia) |
+| **Idź do bramy** | „dalej", „brama", „miasto", „kontynuuj" | **→ Przejście do S-03** |
+
+> Jeśli gracz przekupił bandytę, traci sakiewkę. Wtedy w S-03 nie może użyć ścieżki `Przekup strażnika`.
+
+---
+
+### S-03 – Brama Arenveil (węzeł decyzyjny)
+
+Trzy ścieżki do wyboru, każda generuje inne flagi i koszty. **Tak samo jak S-02**: wybrana akcja wobec strażnika **nie wyzwala automatycznego przejścia** – po niej należy osobno powiedzieć frazę z `Wejdź do miasta`.
+
+| Co powiedzieć | Przykładowe słowa kluczowe | Wynik |
+|---|---|---|
+| Przekup strażnika | „przekup", „złoto", „monety", „zapłać" | Traci `gold_coin_pouch`; flaga `entered_via_bribe=true` |
+| Walcz ze strażnikiem | „walcz", „miecz", „siłą", „atakuj" | HP −40; flaga `entered_via_combat=true` |
+| Pokaż list królewski | „pokaż", „list", „królewski", „rozmawiaj" | Flagi `entered_via_diplomacy=true`, `guard_allied=true` |
+| **Wejdź do miasta** | „wejdź", „miasto", „enter", „przez" | **→ Przejście do S-04** |
+
+> Ścieżka dyplomatyczna (`Pokaż list królewski`) jest bezkosztowa i ustawia flagę `guard_allied`, którą Agent Kognitywny może wykorzystać w narracji S-04.
+
+---
+
+### S-04 – Sala Tronowa Arenveil (zakończenie)
+
+Scena finalna, brak wyjść. Trzy równorzędne zakończenia – wszystkie kończą rozgrywkę.
+
+| Co powiedzieć | Przykładowe słowa kluczowe | Zakończenie |
+|---|---|---|
+| Ujawnij list | „pokaż", „list", „ujawnij", „prawda" | Flaga `ending_diplomatic=true` |
+| Wyzwij króla | „wyzwij", „walcz", „miecz", „pojedynek" | Flaga `ending_combat=true` |
+| Negocjuj pokój | „negocjuj", „umowa", „rozmawiaj", „ugoda" | Flaga `ending_negotiated=true` |
+
+---
+
+### Optymalna ścieżka (zero utraty HP)
+
+Sekwencja nie tracąca HP ani ekwipunku:
+
+```
+S-01: „karczmarz"  →  „odpoczywaj"  →  „wyjdź"
+S-02: „dalej"  (pomiń bandytę)
+S-03: „pokaż list"  →  „wejdź do miasta"
+S-04: „ujawnij list"
+```
+
+Wynik końcowy: HP = 110 (100 bazowy + 10 z odpoczynku), pełny ekwipunek, zakończenie dyplomatyczne.
+
+---
+
+### Rekomendacje dla badacza
+
+- **Przed blokiem z Agentem Deterministycznym** poinformuj uczestnika o schemacie dwukrokowym w S-02 i S-03 (akcja → przejście osobno). Na pozostałych agentach (Afektywnym, Kognitywnym) schemat jest identyczny.
+- **Panel podpowiedzi** w UI wyświetla etykiety dostępnych akcji (`displayLabel` z JSON) jako zielone chipy. Pomaga uczestnikom, którzy nie pamiętają słów kluczowych.
+- **Logowanie telemetrii** rejestruje `IntentActionId` w każdym wierszu TURN – po sesji można sprawdzić, które akcje gracz wykonał i w jakiej kolejności.

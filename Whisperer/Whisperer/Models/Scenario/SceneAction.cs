@@ -8,4 +8,5 @@ public record SceneAction(
     string NarrativeHint,
     string Consequence,
     EmotionTag AmbientEmotion,
-    float AmbientIntensity);
+    float AmbientIntensity,
+    string DisplayLabel = "");
