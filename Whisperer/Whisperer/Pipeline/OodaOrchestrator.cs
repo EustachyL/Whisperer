@@ -175,10 +175,14 @@ public class OodaOrchestrator
             var (t4, t5) = await _synthesizer.SpeakAsync(
                 action.NarrativeText, action.Emotion, action.EmotionIntensity);
 
-            // [Telemetry]
+            // [Telemetry] – prefer an intent the agent resolved itself (e.g. CognitiveAgent's
+            // fuzzy LLM resolver) over the raw keyword-matcher result, so metrics like the
+            // Unknown Intent Rate reflect what the agent actually recognised and acted on.
+            var loggedActionId = action.ResolvedActionId ?? intent.ActionId;
+            var loggedIsUnknown = action.ResolvedActionId is null && intent.IsUnknown;
             _telemetry.LogTurn(new TurnTimestamps(
                 _sessionId, turnId, agentId,
-                intent.ActionId, intent.IsUnknown,
+                loggedActionId, loggedIsUnknown,
                 action.NarrativeText.Length,
                 t0, t1, t2, t3, t4, t5));
 

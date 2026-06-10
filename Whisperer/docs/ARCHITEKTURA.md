@@ -73,7 +73,7 @@ Czyste rekordy danych bez logiki. Wszystkie snapshoty stanu gry są niemutowalne
 ```
 Models/
   Agent/
-    AgentAction          NarrativeText + Emotion + EmotionIntensity + StateCommands
+    AgentAction          NarrativeText + Emotion + EmotionIntensity + StateCommands + ResolvedActionId?
     AgentObservation     SessionId + TurnId + Transcription + Intent + GameState + T2
     EmotionTag           enum: Neutral | Fear | Anger | Sadness | Joy | Suspense | Triumph
     IntentResult         ActionId + Confidence + IsUnknown; static .Unknown

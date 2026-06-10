@@ -98,6 +98,8 @@ TURN,{SessionId},{TurnId},{AgentId},{IntentActionId},{IsUnknownIntent},{Narrativ
 | 4 | `AgentId` | string | `deterministic` / `affective` / `cognitive` | `affective` |
 | 5 | `IntentActionId` | string | Dopasowana akcja lub `""` gdy IsUnknown | `bribe_guard` |
 | 6 | `IsUnknownIntent` | bool | `True` gdy brak dopasowania | `False` |
+
+> **Fuzzy resolver a `IntentActionId`/`IsUnknownIntent`:** dla DET/AFF te pola pochodzą wprost z `KeywordMatcher`. Dla COG, gdy słowa kluczowe nie trafią, ale fuzzy resolver LLM rozpozna akcję (≥ próg), `OodaOrchestrator` loguje rozpoznaną akcję (`AgentAction.ResolvedActionId`) z `IsUnknownIntent = False`. Dzięki temu **Unknown Intent Rate (H4)** odzwierciedla faktyczne rozpoznanie agenta, a nie tylko dosłowne dopasowanie n-gramów.
 | 7 | `NarrativeLength` | int | Długość narracji w znakach | `247` |
 | 8 | `T0_ms` | long | Unix timestamp ms | `1748512800000` |
 | 9 | `T1_ms` | long | Unix timestamp ms | `1748512800012` |

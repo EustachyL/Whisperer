@@ -46,6 +46,8 @@ record AgentAction(
 
 **Różnica kluczowa:** DET/AFF zwracają wypełnioną listę `StateCommands` (sparsowane z DSL). COG zawsze zwraca `Array.Empty<GameStateCommand>()` – zmiany stanu zostały już zastosowane przez FC WRITE tools.
 
+**Pole `ResolvedActionId`** (opcjonalne, domyślnie `null`): agent może ustawić rozpoznaną przez siebie intencję, gdy wykroczył poza dosłowne dopasowanie słów kluczowych (np. fuzzy resolver `CognitiveAgent`). `OodaOrchestrator` preferuje tę wartość przy logowaniu `IntentActionId` / `IsUnknownIntent`, dzięki czemu metryki badawcze (np. Unknown Intent Rate) odzwierciedlają to, co agent faktycznie rozpoznał.
+
 ---
 
 ## Tabela porównawcza agentów
@@ -56,10 +58,11 @@ record AgentAction(
 | Wywołania LLM / turę | **0** | **2** | **1+** (maks. 3 rundy FC) |
 | Modele LLM | — | GPT-4o-mini + GPT-4o | GPT-4o |
 | Latencja TTFT (typowa) | **< 50 ms** | 2–5 s | 3–8 s |
+| Rozpoznanie intencji | Tylko dosłowne słowa kluczowe | Tylko dosłowne słowa kluczowe | Słowa kluczowe **+ fuzzy LLM** (gdy brak trafienia) |
 | Improwizacja (unknown intent) | NIE → FallbackHandler | NIE → FallbackHandler | **TAK → LLM improwizuje** |
 | Zmiany stanu gry | DSL ze skryptu JSON | DSL ze skryptu JSON | **FC WRITE tools** bezpośrednio |
 | `StateCommands` w wyniku | Wypełnione | Wypełnione | **Zawsze puste** |
-| Modulacja emocji TTS | Stała z JSON sceny | **Wykryta z transkrypcji** | Stała z JSON sceny |
+| Modulacja emocji TTS | **Brak – zawsze Neutral** | **Wykryta z transkrypcji** | Stała z JSON sceny/akcji |
 | Narracja | Dosłowna z `NarrativeHint` | Przepisana przez GPT-4o | Generowana przez GPT-4o |
 | Kernel Semantic Kernel | — | — | **Per tura** (nowy `Kernel` per `ProcessObservation`) |
 | Rola badawcza | Linia bazowa latencji | Test modulacji emocjonalnej | Test zdolności improwizacji |
@@ -90,8 +93,8 @@ ProcessObservation(obs):
 
   zwróć AgentAction(
     NarrativeText = sceneAction.NarrativeHint,   // dosłowny tekst z JSON
-    Emotion       = sceneAction.AmbientEmotion,
-    Intensity     = sceneAction.AmbientIntensity,
+    Emotion       = EmotionTag.Neutral,          // BEZ cechowania emocjonalnego
+    Intensity     = 0f,
     Commands      = commands
   )
 ```
@@ -99,8 +102,8 @@ ProcessObservation(obs):
 ### Cechy
 
 - Narracja = dosłownie `NarrativeHint` ze słownika scenariusza (bez żadnej modyfikacji)
-- Emocja TTS = emocja otoczenia akcji z JSON (stała)
-- Fallback dla nieznanych intencji: `FallbackHandler.GetUnknownIntentFallback(scene)` – emocja dziedziczona ze sceny
+- **Emocja TTS = zawsze `Neutral` (intensywność 0)** – agent deterministyczny **nie cechuje wypowiedzi emocjonalnie**. Głos odczytuje narrację neutralnie; modulacja emocji to domena AffectiveAgent i CognitiveAgent. Dotyczy także ścieżek fallbacku (neutralizowane przez `Neutralize(...)`).
+- Fallback dla nieznanych intencji: `FallbackHandler.GetUnknownIntentFallback(scene)`, następnie zneutralizowany do `Neutral`/0
 - Konstruktor: `(IScenarioLoader loader, FallbackHandler fallback)`
 
 ---
@@ -197,16 +200,53 @@ Parametr `style` jest mnożony przez `EmotionIntensity` (0–1) przed wysłaniem
 
 ### Opis
 
-Agent kognitywny oparty na modelu BDI (Beliefs–Desires–Intentions) z podejściem ReAct (Reason + Act). Korzysta z GPT-4o z Function Calling – LLM może wielokrotnie wywoływać narzędzia READ (odczyt stanu) i WRITE (modyfikacja stanu) przed wygenerowaniem narracji. Jedyny agent zdolny do **improwizacji** dla nieznanych intencji.
+Agent kognitywny oparty na modelu BDI (Beliefs–Desires–Intentions) z podejściem ReAct (Reason + Act). Korzysta z GPT-4o z Function Calling – LLM może wielokrotnie wywoływać narzędzia READ (odczyt stanu) i WRITE (modyfikacja stanu) przed wygenerowaniem narracji. Jedyny agent zdolny do **improwizacji** dla nieznanych intencji oraz do **rozpoznawania intencji bez dosłownych słów kluczowych** (fuzzy resolver).
 
 ### Różnica od DET/AFF
 
 | Aspekt | DET/AFF | COG |
 |--------|---------|-----|
+| Rozpoznanie intencji | Tylko dosłowne słowa kluczowe (`KeywordMatcher`) | Słowa kluczowe **+ fuzzy LLM** przy braku trafienia |
 | Zmiany stanu | Przez `StateCommands` → `OodaOrchestrator` → `engine.ExecuteCommandsAsync` | FC WRITE tools → `engine.ExecuteCommandAsync` bezpośrednio |
 | `StateCommands` | Wypełnione z DSL | **Zawsze `Array.Empty()`** |
 | Nieznana intencja | FallbackHandler | LLM improwizuje w granicach świata |
 | Kernel | — | **Per-turn** (nowy `Kernel` per `ProcessObservation`) |
+
+### Fuzzy intent resolution (rozpoznanie bez słów kluczowych)
+
+`KeywordMatcher` (faza Orient) dopasowuje tylko **dosłowne** n-gramy. Gdy gracz powie parafrazę spoza listy słów kluczowych (np. „pogadaj z karczmarzem" zamiast „rozmawiaj"), matcher zwraca `IsUnknown`. Tylko w takim przypadku `CognitiveAgent` uruchamia lekki resolver LLM:
+
+```
+ResolveFuzzyIntentAsync(transcription, scene):
+  jeśli brak transkrypcji lub brak akcji → null
+  menu = lista "actionId: displayLabel" wszystkich akcji sceny
+  odpowiedź = POST /v1/chat/completions {
+    model: "gpt-4o-mini",
+    temperature: 0,
+    response_format: json_object,
+    max_tokens: 30,
+    system: "dopasuj do JEDNEJ akcji TYLKO gdy wyraźnie zbieżne, inaczej none",
+    user: transcription
+  }
+  { actionId, confidence } = parse(odpowiedź)
+  jeśli actionId == "none" lub confidence < FuzzyIntentThreshold (0.6) → null
+  zwróć scene.AvailableActions[actionId]
+```
+
+**Charakterystyka wydajnościowa** (zaprojektowana pod częste użycie):
+
+| Aspekt | Wartość | Po co |
+|--------|---------|-------|
+| Model | `gpt-4o-mini` | Tani i szybki (~200–400 ms) |
+| `temperature` | 0 | Deterministyczna klasyfikacja |
+| `response_format` | `json_object` | Niezawodne parsowanie, bez markdown |
+| `max_tokens` | 30 | Minimalna odpowiedź `{actionId, confidence}` |
+| Prompt | `actionId: displayLabel` | Zwięzłe menu = mało tokenów |
+| Kiedy uruchamiany | **tylko przy braku trafienia słów kluczowych** | Dosłowne dopasowania są bezkosztowe (0 LLM) |
+
+**Próg `FuzzyIntentThreshold = 0.6`:** poniżej tej pewności wypowiedź jest traktowana jak nieznana (agent improwizuje). Zapobiega to wciskaniu każdej luźnej wypowiedzi w „najbliższą" akcję. Każde niepowodzenie (HTTP / parsowanie) także zwraca `null` → improwizacja.
+
+Gdy resolver zwróci akcję, jej `ActionId` trafia do `AgentAction.ResolvedActionId` – dzięki czemu `OodaOrchestrator` zaloguje w telemetrii poprawne `IntentActionId` z `IsUnknownIntent = false` (istotne dla metryki Unknown Intent Rate, hipoteza H4).
 
 ### Tworzenie Kernel per tura
 
@@ -263,15 +303,19 @@ Sugerowane konsekwencje (DSL): {sceneAction.Consequence}   ← gdy akcja znana
 
 ### Parametry wywołania
 
-- Model: `gpt-4o`
-- Max tokens: 600
+- Model główny (FC): `gpt-4o`; Max tokens: 600
+- Model fuzzy resolvera: `gpt-4o-mini` (osobne, lekkie zapytanie, tylko przy braku trafienia słów kluczowych)
 - `FunctionChoiceBehavior.Auto()` (LLM decyduje kiedy i ile razy wywoływać narzędzia)
 - Maks. rundy FC: SK domyślnie 3 → po 3 rundach SK kończy bez dalszych wywołań
-- Fallback gdy brak klucza API: działa jak `DeterministicAgent` (wywołuje `ParseConsequenceString`)
+- Fallback gdy brak klucza API: działa jak `DeterministicAgent` (wywołuje `ParseConsequenceString`; fuzzy resolver pomijany)
+
+> **Uwaga o liczbie wywołań LLM:** Przy dosłownym trafieniu słów kluczowych COG wykonuje 1+ wywołań (sam FC). Przy parafrazie dochodzi **jedno dodatkowe** lekkie wywołanie `gpt-4o-mini` (fuzzy resolver) wykonywane przed głównym FC.
 
 ### Konstruktor
 
-`CognitiveAgent(IGameStateEngine engine, IScenarioLoader loader, FallbackHandler fallback, ITelemetryLogger telemetry)`
+`CognitiveAgent(IGameStateEngine engine, IScenarioLoader loader, FallbackHandler fallback, ITelemetryLogger telemetry, IHttpClientFactory httpClientFactory)`
+
+`httpClientFactory.CreateClient("openai")` zasila fuzzy resolver (ten sam named client co AffectiveAgent).
 
 ---
 

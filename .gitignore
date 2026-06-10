@@ -427,6 +427,7 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
-
+.docs/*.csv
+.screens
 
 **/AppConfiguration.cs

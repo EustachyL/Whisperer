@@ -25,31 +25,36 @@ public class DeterministicAgent : IAgentBrain
 
     public async Task<AgentAction> ProcessObservation(AgentObservation obs, CancellationToken ct = default)
     {
+        var scene = await _loader.LoadSceneAsync(obs.CurrentState.CurrentSceneId);
+
         if (obs.Intent.IsUnknown)
-        {
-            var scene = await _loader.LoadSceneAsync(obs.CurrentState.CurrentSceneId);
-            return _fallback.GetUnknownIntentFallback(scene);
-        }
+            return Neutralize(_fallback.GetUnknownIntentFallback(scene));
 
         try
         {
-            var scene = await _loader.LoadSceneAsync(obs.CurrentState.CurrentSceneId);
             var action = scene.AvailableActions.FirstOrDefault(a => a.ActionId == obs.Intent.ActionId);
 
             if (action is null)
-                return _fallback.GetUnknownIntentFallback(scene);
+                return Neutralize(_fallback.GetUnknownIntentFallback(scene));
 
             var commands = GameStateEngine.ParseConsequenceString(action.Consequence);
 
+            // Linia bazowa: agent deterministyczny NIE cechuje wypowiedzi emocjonalnie –
+            // narracja jest odczytywana neutralnie. Modulacja emocji TTS to domena
+            // AffectiveAgent (wykrycie emocji) i CognitiveAgent (emocja sceny/akcji).
             return new AgentAction(
                 action.NarrativeHint,
-                action.AmbientEmotion,
-                action.AmbientIntensity,
+                EmotionTag.Neutral,
+                0f,
                 commands);
         }
         catch
         {
-            return _fallback.GetErrorFallback();
+            return Neutralize(_fallback.GetErrorFallback());
         }
     }
+
+    /// <summary>Wymusza neutralną barwę głosu – agent deterministyczny nie cechuje emocjonalnie.</summary>
+    private static AgentAction Neutralize(AgentAction action) =>
+        action with { Emotion = EmotionTag.Neutral, EmotionIntensity = 0f };
 }

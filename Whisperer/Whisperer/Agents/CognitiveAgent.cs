@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using Microsoft.SemanticKernel;
 using Microsoft.SemanticKernel.ChatCompletion;
 using Microsoft.SemanticKernel.Connectors.OpenAI;
@@ -6,6 +8,7 @@ using Whisperer.Agents.Plugins;
 using Whisperer.GameEngine;
 using Whisperer.Models.Agent;
 using Whisperer.Models.Game;
+using Whisperer.Models.Scenario;
 
 namespace Whisperer.Agents;
 
@@ -23,8 +26,14 @@ public class CognitiveAgent : IAgentBrain
     private readonly IScenarioLoader _loader;
     private readonly FallbackHandler _fallback;
     private readonly ITelemetryLogger _telemetry;
+    private readonly HttpClient _httpClient;
 
     private const int MaxTokens = 600;
+
+    // Minimum confidence (0–1) for the fuzzy LLM intent resolver to adopt a match.
+    // Below this the utterance is treated as unknown and the agent improvises instead of
+    // forcing every loosely-phrased command onto the nearest defined action.
+    private const double FuzzyIntentThreshold = 0.6;
 
     public string AgentId => "cognitive";
 
@@ -32,12 +41,14 @@ public class CognitiveAgent : IAgentBrain
         IGameStateEngine engine,
         IScenarioLoader loader,
         FallbackHandler fallback,
-        ITelemetryLogger telemetry)
+        ITelemetryLogger telemetry,
+        IHttpClientFactory httpClientFactory)
     {
         _engine = engine;
         _loader = loader;
         _fallback = fallback;
         _telemetry = telemetry;
+        _httpClient = httpClientFactory.CreateClient("openai");
     }
 
     public async Task<AgentAction> ProcessObservation(AgentObservation obs, CancellationToken ct = default)
@@ -62,6 +73,21 @@ public class CognitiveAgent : IAgentBrain
                     cmds);
             }
 
+            // Fuzzy intent resolution: when exact keyword matching missed, ask a lightweight
+            // model to map the utterance to one of the scene's actions (above a confidence
+            // threshold). Lets the agent recognise paraphrases like "pogadaj z karczmarzem"
+            // → talk_innkeeper. Only runs on a keyword miss, so exact matches stay LLM-free.
+            string? resolvedActionId = null;
+            if (sceneAction is null)
+            {
+                var fuzzy = await ResolveFuzzyIntentAsync(obs.Transcription, scene, ct);
+                if (fuzzy is not null)
+                {
+                    sceneAction = fuzzy;
+                    resolvedActionId = fuzzy.ActionId;
+                }
+            }
+
             // Build a fresh kernel per turn so the plugin carries the correct turnId
             var kernel = BuildKernel(obs.SessionId, obs.TurnId);
 
@@ -73,12 +99,93 @@ public class CognitiveAgent : IAgentBrain
 
             // FC WRITE tools handle all state changes; return empty StateCommands so
             // OodaOrchestrator does not double-apply consequences via DSL parsing.
-            return new AgentAction(narrative, emotion, intensity, Array.Empty<GameStateCommand>());
+            return new AgentAction(narrative, emotion, intensity, Array.Empty<GameStateCommand>(), resolvedActionId);
         }
         catch
         {
             return _fallback.GetErrorFallback();
         }
+    }
+
+    /// <summary>
+    /// Lightweight LLM intent resolver used only when keyword matching missed.
+    /// Maps the player's utterance to one of the scene's actions, returning the action only
+    /// when the model's confidence clears <see cref="FuzzyIntentThreshold"/>. Designed to be
+    /// cheap: gpt-4o-mini, temperature 0, JSON mode, ~30 output tokens, compact action menu.
+    /// </summary>
+    private async Task<SceneAction?> ResolveFuzzyIntentAsync(
+        string transcription, SceneDefinition scene, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(transcription) || scene.AvailableActions.Count == 0)
+            return null;
+
+        // Compact menu: actionId + human label keeps the prompt small (efficiency).
+        var menu = string.Join("\n", scene.AvailableActions.Select(a =>
+            $"- {a.ActionId}: {(string.IsNullOrEmpty(a.DisplayLabel) ? a.ActionId : a.DisplayLabel)}"));
+
+        var systemPrompt = $$"""
+            Jesteś klasyfikatorem intencji w głosowej grze RPG.
+            Dopasuj wypowiedź gracza do JEDNEJ z dostępnych akcji, ale TYLKO gdy znaczenie jest
+            wyraźnie zbieżne (np. "pogadaj z karczmarzem" ≈ talk_innkeeper). Jeśli żadna akcja
+            nie pasuje wyraźnie, zwróć "none" – nie zgaduj na siłę.
+            Dostępne akcje:
+            {{menu}}
+            Odpowiedz WYŁĄCZNIE obiektem JSON: { "actionId": "<id albo none>", "confidence": <0.0-1.0> }
+            """;
+
+        try
+        {
+            var response = await CallOpenAiJsonAsync("gpt-4o-mini", systemPrompt, transcription, 30, ct);
+            using var doc = JsonDocument.Parse(response);
+            var root = doc.RootElement;
+
+            var actionId = root.TryGetProperty("actionId", out var idProp) ? idProp.GetString() : null;
+            var confidence = root.TryGetProperty("confidence", out var cProp) ? cProp.GetDouble() : 0.0;
+
+            if (string.IsNullOrWhiteSpace(actionId) ||
+                actionId.Equals("none", StringComparison.OrdinalIgnoreCase) ||
+                confidence < FuzzyIntentThreshold)
+                return null;
+
+            return scene.AvailableActions.FirstOrDefault(a => a.ActionId == actionId);
+        }
+        catch
+        {
+            // Any failure (HTTP, parse) → treat as unknown and let the agent improvise.
+            return null;
+        }
+    }
+
+    private async Task<string> CallOpenAiJsonAsync(
+        string model, string systemMessage, string userMessage, int maxTokens, CancellationToken ct)
+    {
+        var payload = new
+        {
+            model,
+            max_tokens = maxTokens,
+            temperature = 0,
+            response_format = new { type = "json_object" },
+            messages = new[]
+            {
+                new { role = "system", content = systemMessage },
+                new { role = "user", content = userMessage }
+            }
+        };
+
+        var json = JsonSerializer.Serialize(payload);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/chat/completions");
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        var response = await _httpClient.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+
+        var responseJson = await response.Content.ReadAsStringAsync(ct);
+        using var doc = JsonDocument.Parse(responseJson);
+        return doc.RootElement
+            .GetProperty("choices")[0]
+            .GetProperty("message")
+            .GetProperty("content")
+            .GetString() ?? "{}";
     }
 
     /// <summary>
