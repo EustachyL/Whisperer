@@ -10,7 +10,7 @@
       "actionId": "reveal_letter",
       "displayLabel": "Ujawnij list",
       "triggerKeywords": [ "pokaż", "list", "ujawnij", "prawda", "reveal", "letter", "show", "present", "expose", "truth" ],
-      "narrativeHint": "Królewski list błyszczy w świetle pochodni. Dwór wybucha okrzykami.",
+      "narrativeHint": "Unosisz pieczętowany list królewski wysoko, by ujrzał go cały dwór. Pieczęć błyszczy w świetle pochodni niczym oskarżenie. Szmer przechodzi w okrzyki – prawda o uzurpatorze wychodzi na jaw, a jego tron chwieje się w posadach. Twoja podróż dobiega końca triumfem prawdy.",
       "consequence": "set_flag:ending_diplomatic=true",
       "ambientEmotion": "Triumph",
       "ambientIntensity": 0.9
@@ -19,7 +19,7 @@
       "actionId": "challenge_king",
       "displayLabel": "Wyzwij króla",
       "triggerKeywords": [ "wyzwij", "walcz", "atak", "miecz", "pojedynek", "challenge", "fight", "duel", "draw", "sword", "battle" ],
-      "narrativeHint": "Stal spotyka stal przed tronem. Los Arenveil waży się na ostrzu twego miecza.",
+      "narrativeHint": "Dobywasz miecza i wskazujesz ostrzem uzurpatora: «Zejdź z tronu, który nie jest twój!» Sala wstrzymuje oddech. Stal spotyka stal przed obliczem zdumionego dworu, a los Arenveil waży się na ostrzu twojego miecza. Tak kończy się twoja droga – w blasku stali i krzyku.",
       "consequence": "set_flag:ending_combat=true",
       "ambientEmotion": "Anger",
       "ambientIntensity": 1.0
@@ -28,7 +28,7 @@
       "actionId": "negotiate",
       "displayLabel": "Negocjuj pokój",
       "triggerKeywords": [ "negocjuj", "umowa", "rozmawiaj", "ugoda", "negotiate", "deal", "compromise", "talk", "bargain", "speak" ],
-      "narrativeHint": "Słowa uderzają mocniej niż stal. Kruchy pokój rodzi się z popiołów.",
+      "narrativeHint": "Nie sięgasz po miecz ani po list – sięgasz po słowa. Spokojnym głosem kreślisz uzurpatorowi obraz królestwa, które runie, jeśli nie ustąpi. Mówisz o cenie krwi i o szansie na pokój. Dwór słucha, a na obliczu tyrana po raz pierwszy pojawia się cień wątpliwości. Z popiołów rodzi się kruchy rozejm.",
       "consequence": "set_flag:ending_negotiated=true",
       "ambientEmotion": "Neutral",
       "ambientIntensity": 0.5

@@ -246,8 +246,8 @@ Przeprowadź poniższy smoke test przed badaniem:
 2. Kliknij **Start** → status `"Słuchanie"`, nagłówek `"Oberża Pod Krukiem"`, panel podpowiedzi z 3 chipami
 3. Ekwipunek: `"Złota sakiewka (50 monet)"`, `"Żelazny miecz"`, `"Pieczętowany list królewski"`
 4. Kliknij **Nagraj** → status `"Nagrywanie…"`, mikrofon aktywny
-5. Powiedz „wychodzę z oberży" → kliknij **Wyślij** → transkrypcja widoczna, TTS mówi narrację wyjścia
-6. Nagłówek zmienia się na `"Leśna Droga do Arenveil"`, chipy: `"Walcz z bandytą"` / `"Przekup bandytę"` / `"Uciekaj"` / `"Idź do bramy"`
+5. Powiedz „opuść oberżę" (lub „wyjdź", „idź na drogę") → kliknij **Wyślij** → transkrypcja widoczna, TTS mówi narrację wyjścia
+6. Nagłówek zmienia się na `"Leśna Droga do Arenveil"`, chipy: `"Rozejrzyj się"` / `"Walcz z bandytą"` / `"Przekup bandytę"` / `"Uciekaj"`
 7. Kliknij **Stop** → status `"Sesja zakończona"`, pojawia się przycisk `"Eksportuj dane sesji"`
 8. Kliknij **Eksportuj** → systemowy dialog Share z plikiem CSV
 9. Otwórz CSV → sprawdź: `SESSION_START`, `TURN`, `SESSION_END`; kolumny T0–T5 niezerowe

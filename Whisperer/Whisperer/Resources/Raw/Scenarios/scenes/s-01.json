@@ -1,16 +1,16 @@
 {
   "sceneId": "s-01",
   "displayName": "Oberża Pod Krukiem",
-  "narrativeSeed": "Siedzisz w zadymionej oberży zwanej Pod Krukiem w wiosce Mosshollow. Stary Merryk, karczmarz, poleruje kufel za barem. Deszcz bębni w okiennice. Gdzieś w królestwie tyran zasiada na skradzionym tronie – a ty nosisz dowód, który może go obalić. Brzask przyniesie niebezpieczeństwo.",
+  "narrativeSeed": "Siedzisz w zadymionej oberży zwanej Pod Krukiem w wiosce Mosshollow. Stary Merryk, karczmarz, poleruje kufel za barem. Deszcz bębni w okiennice. Gdzieś w królestwie tyran zasiada na skradzionym tronie – a ty nosisz dowód, który może go obalić. Brzask przyniesie niebezpieczeństwo, a droga do Arenveil wiedzie przez mroczny las.",
   "ambientEmotion": "Suspense",
   "ambientIntensity": 0.4,
   "availableExits": [ "s-02" ],
   "availableActions": [
     {
       "actionId": "talk_innkeeper",
-      "displayLabel": "Porozmawiaj z karczarzem",
+      "displayLabel": "Porozmawiaj z karczmarzem",
       "triggerKeywords": [ "rozmawiaj", "mów", "zagadaj", "pytaj", "zapytaj", "merryk", "karczmarz", "porozmawiaj", "talk", "speak", "innkeeper" ],
-      "narrativeHint": "Merryk pochyla się i szepcze, co poprzedniej nocy podsłuchał przy sąsiednim stole.",
+      "narrativeHint": "Merryk pochyla się nad kontuarem i ścisza głos: «Słyszałem, że na leśnej drodze do Arenveil grasuje bandyta – zatrzymuje każdego, kto zmierza ku bramie. Miej złoto pod ręką albo dobądź miecza, gdy go spotkasz. A ten list, który nosisz... pokaż go strażnikom przy bramie, a otworzą ci wrota bez rozlewu krwi». Karczmarz kiwa głową ku drzwiom: «Ruszaj o świcie, nim straż zacznie zadawać pytania».",
       "consequence": "set_flag:innkeeper_warned=true",
       "ambientEmotion": "Suspense",
       "ambientIntensity": 0.6
@@ -18,8 +18,8 @@
     {
       "actionId": "rest",
       "displayLabel": "Odpocznij",
-      "triggerKeywords": [ "odpoczywaj", "śpij", "poczekaj", "siądź", "rest", "sleep", "wait", "sit" ],
-      "narrativeHint": "Mrużysz oczy na chwilę. Gdy je otwierasz, w kącie sali stoi kapturnik i obserwuje cię uważnie.",
+      "triggerKeywords": [ "odpoczywaj", "śpij", "poczekaj", "siądź", "drzemka", "rest", "sleep", "wait", "sit" ],
+      "narrativeHint": "Opierasz głowę o ścianę i pozwalasz powiekom opaść. Krótki sen koi zmęczone ciało, lecz niepokój nie ustępuje – wiesz, że nie możesz tu zostać. Świt już blednie za okiennicami, a droga do Arenveil sama się nie przejdzie. Nadszedł czas, by opuścić oberżę i ruszyć ku bramie miasta.",
       "consequence": "modify_health:+10",
       "ambientEmotion": "Neutral",
       "ambientIntensity": 0.2
@@ -27,8 +27,8 @@
     {
       "actionId": "leave_inn",
       "displayLabel": "Opuść oberżę",
-      "triggerKeywords": [ "wyjdź", "idź", "opuść", "na zewnątrz", "droga", "wychodź", "leave", "go", "outside", "exit", "road" ],
-      "narrativeHint": "Przepychasz się przez skrzypiące drzwi w przedświt spowity mgłą.",
+      "triggerKeywords": [ "wyjdź", "idź", "opuść", "na zewnątrz", "droga", "wychodź", "ruszaj", "leave", "go", "outside", "exit", "road" ],
+      "narrativeHint": "Zarzucasz płaszcz na ramiona i przepychasz się przez skrzypiące drzwi w przedświt spowity mgłą. Wioska śpi. Przed tobą czernieje las, przez który wiedzie jedyna droga do bramy Arenveil. Ruszasz w mrok.",
       "consequence": "transition:s-02",
       "ambientEmotion": "Fear",
       "ambientIntensity": 0.3

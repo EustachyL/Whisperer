@@ -1,46 +1,46 @@
 {
   "sceneId": "s-02",
   "displayName": "Leśna Droga do Arenveil",
-  "narrativeSeed": "Wąska ścieżka przecina las spowity mgłą. Kruki patrzą z nagich gałęzi. W połowie drogi do bramy miejskiej z cienia wyłania się zamaskowana postać z dobytym ostrzem.",
+  "narrativeSeed": "Wąska ścieżka przecina las spowity mgłą. Kruki patrzą z nagich gałęzi. W połowie drogi do bramy miejskiej z cienia wyłania się zamaskowana postać z dobytym ostrzem. Bandyta zastępuje ci drogę – musisz jakoś sobie z nim poradzić, by ruszyć dalej.",
   "ambientEmotion": "Fear",
   "ambientIntensity": 0.7,
   "availableExits": [ "s-03" ],
   "availableActions": [
     {
+      "actionId": "assess_bandit",
+      "displayLabel": "Rozejrzyj się",
+      "triggerKeywords": [ "rozejrzyj", "oceń", "obserwuj", "przyjrzyj", "rozważ", "zbadaj", "patrz", "namyśl", "look", "observe", "assess", "examine" ],
+      "narrativeHint": "Przystajesz i mierzysz wzrokiem napastnika. Bandyta jest barczysty i pewny siebie, lecz porusza się ostrożnie – liczy na strach, nie na otwartą walkę. Drogi obok niego nie ma; las po obu stronach jest zbyt gęsty, by go obejść. Musisz wybrać: skrzyżować z nim miecze, rzucić mu sakiewkę złota albo spróbować przemknąć obok i biec ku bramie.",
+      "consequence": "",
+      "ambientEmotion": "Suspense",
+      "ambientIntensity": 0.7
+    },
+    {
       "actionId": "fight_bandit",
       "displayLabel": "Walcz z bandytą",
-      "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "uderz", "fight", "attack", "draw", "sword", "strike", "kill" ],
-      "narrativeHint": "Stal dzwoni o stal. Bandyta jest sprawny, lecz ty jesteś zdesperowany.",
-      "consequence": "modify_health:-20",
+      "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "uderz", "zabij", "fight", "attack", "draw", "sword", "strike", "kill" ],
+      "narrativeHint": "Dobywasz miecza i ruszasz pierwszy. Stal dzwoni o stal, ostrza tną mgłę. Bandyta jest sprawny, ale ty walczysz o coś więcej niż własne życie. Po krótkiej, zaciętej wymianie ciosów napastnik pada na kolana i osuwa się w błoto. Krwawisz z rozciętego ramienia, lecz droga jest wolna – ruszasz dalej ku bramie Arenveil.",
+      "consequence": "modify_health:-20|set_flag:bandit_defeated=true|transition:s-03",
       "ambientEmotion": "Anger",
       "ambientIntensity": 0.9
     },
     {
       "actionId": "bribe_bandit",
       "displayLabel": "Przekup bandytę",
-      "triggerKeywords": [ "przekup", "zapłać", "daj", "złoto", "monety", "sakiewka", "bribe", "pay", "gold", "coins", "offer" ],
-      "narrativeHint": "Rzucasz sakiewką monet. Bandyta łapie ją, kiwa głową i usuwa się z drogi.",
-      "consequence": "remove_item:gold_coin_pouch",
+      "triggerKeywords": [ "przekup", "zapłać", "daj", "złoto", "monety", "sakiewka", "pieniądze", "bribe", "pay", "gold", "coins", "offer" ],
+      "narrativeHint": "Wyciągasz sakiewkę i rzucasz ją pod nogi bandyty. To twoje jedyne złoto – przy bramie nie będzie już czym przekupić straży, więc musisz liczyć na list albo na miecz. Napastnik chwyta monety, waży je w dłoni i z drwiącym ukłonem usuwa się z drogi. Mijasz go szybkim krokiem i podążasz ku murom miasta.",
+      "consequence": "remove_item:gold_coin_pouch|set_flag:bandit_bribed=true|transition:s-03",
       "ambientEmotion": "Neutral",
-      "ambientIntensity": 0.2
+      "ambientIntensity": 0.3
     },
     {
       "actionId": "run_past_bandit",
       "displayLabel": "Uciekaj",
-      "triggerKeywords": [ "uciekaj", "biegnij", "pędź", "wymknij", "omiń", "run", "flee", "sprint", "dodge", "slip", "past" ],
-      "narrativeHint": "Kucasz i rzucasz się do biegu. Ostrze muska twoje ramię.",
-      "consequence": "modify_health:-5",
+      "triggerKeywords": [ "uciekaj", "biegnij", "pędź", "wymknij", "omiń", "przemknij", "run", "flee", "sprint", "dodge", "slip", "past" ],
+      "narrativeHint": "Zwodzisz w lewo, po czym rzucasz się biegiem w prawo, mijając zaskoczonego bandytę. Jego ostrze muska twoje ramię, parząc bólem, lecz nie zatrzymuje cię. Zostawiasz go klnącego za plecami i wypadasz na trakt prowadzący wprost do bramy Arenveil.",
+      "consequence": "modify_health:-5|set_flag:bandit_evaded=true|transition:s-03",
       "ambientEmotion": "Fear",
       "ambientIntensity": 0.8
-    },
-    {
-      "actionId": "continue_road",
-      "displayLabel": "Idź do bramy",
-      "triggerKeywords": [ "kontynuuj", "dalej", "miasto", "brama", "naprzód", "continue", "city", "gate", "forward", "proceed" ],
-      "narrativeHint": "Z wolną drogą mury Arenveil wyrastają przed tobą.",
-      "consequence": "transition:s-03",
-      "ambientEmotion": "Suspense",
-      "ambientIntensity": 0.5
     }
   ]
 }

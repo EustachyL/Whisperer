@@ -4,7 +4,7 @@ namespace Whisperer.Services.Safety;
 
 public class MinLengthGuard : ISafetyNetGuard
 {
-    private const int MinWordCount = 2;
+    private const int MinWordCount = 1;
 
     public string GuardName => "MinLength";
 

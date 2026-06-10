@@ -34,9 +34,24 @@ public class GameStateEngine : IGameStateEngine
         foreach (var npc in _npcs.Values)
             _state.NpcRelations[npc.NpcId] = npc.BaseRelation;
 
-        // Pre-load starting scene
-        var startScene = await _loader.LoadSceneAsync(_state.CurrentSceneId);
-        _sceneCache = new Dictionary<string, SceneDefinition> { [startScene.SceneId] = startScene };
+        // Pre-load every reachable scene so GetAvailableExits() stays correct after a
+        // transition. CurrentSceneId changes when a scene transition is applied, but the
+        // engine never reloads scenes on its own – without this BFS the cache would only
+        // hold the start scene and GetAvailableExits() (used by CognitiveAgent's
+        // TransitionToScene tool) would return empty for every later scene.
+        var sceneCache = new Dictionary<string, SceneDefinition>();
+        var toVisit = new Queue<string>();
+        toVisit.Enqueue(_state.CurrentSceneId);
+        while (toVisit.Count > 0)
+        {
+            var sceneId = toVisit.Dequeue();
+            if (sceneCache.ContainsKey(sceneId)) continue;
+            var scene = await _loader.LoadSceneAsync(sceneId);
+            sceneCache[sceneId] = scene;
+            foreach (var exit in scene.AvailableExits)
+                toVisit.Enqueue(exit);
+        }
+        _sceneCache = sceneCache;
 
         // Give player a default inventory for the research scenario
         _state.Inventory.Add(new InventoryItem("iron_sword"));

@@ -112,7 +112,7 @@ Alternatywnie: Visual Studio → target **Windows Machine** → F5.
 ### Krok 3 – Pierwsza sesja
 
 1. Kliknij **Start** – aplikacja inicjalizuje silnik gry (s-01), odtwarza narrację wstępną
-2. Panel podpowiedzi pokazuje dostępne akcje jako zielone chipy: `Porozmawiaj z karczarzem`, `Odpocznij`, `Opuść oberżę`
+2. Panel podpowiedzi pokazuje dostępne akcje jako zielone chipy: `Porozmawiaj z karczmarzem`, `Odpocznij`, `Opuść oberżę`
 3. Kliknij **Nagraj**, wypowiedz polecenie, kliknij **Wyślij**
 4. Agent przetwarza wypowiedź i odpowiada głosem; nagłówek i ekwipunek aktualizują się
 5. Po zakończeniu kliknij **Stop** → pojawi się przycisk **Eksportuj dane sesji**

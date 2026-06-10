@@ -20,9 +20,11 @@ Wszystkie pliki scenariusza zlokalizowane są w `Whisperer/Resources/Raw/Scenari
 | ID | Nazwa wyświetlana | Emocja otoczenia | Intensywność | Dostępne akcje | Wyjście |
 |----|-------------------|-----------------|--------------|----------------|---------|
 | `s-01` | Oberża "Pod Krukiem" | Suspense | 0.4 | `talk_innkeeper`, `rest`, `leave_inn` | s-02 |
-| `s-02` | Leśna Droga do Arenveil | Fear | 0.7 | `fight_bandit`, `bribe_bandit`, `run_past_bandit`, `continue_road` | s-03 |
-| `s-03` | Brama Arenveil | Suspense | 0.8 | `bribe_guard`, `fight_guard`, `diplomacy_guard`, `enter_city` | s-04 |
+| `s-02` | Leśna Droga do Arenveil | Fear | 0.7 | `assess_bandit`, `fight_bandit`, `bribe_bandit`, `run_past_bandit` | s-03 |
+| `s-03` | Brama Arenveil | Suspense | 0.8 | `assess_gate`, `bribe_guard`, `fight_guard`, `diplomacy_guard` | s-04 |
 | `s-04` | Sala Tronowa Arenveil | Suspense | 1.0 | `reveal_letter`, `challenge_king`, `negotiate` | — |
+
+> **Model rozwiązywania starć (od wersji ze spójnością logiczną):** w scenach z konfrontacją (s-02, s-03) **każda akcja rozwiązująca starcie od razu przenosi do następnej sceny** (walka/przekupstwo/ucieczka/dyplomacja zawierają `transition`). Eliminuje to niespójność „przekup, a potem walcz" – po jednym działaniu opuszczasz scenę. Akcja `assess_*` (obserwacja) **nie** przechodzi dalej i służy do podpowiedzenia graczowi możliwych dróg. Szczegóły w sekcji [Spójność logiczna scenariusza](#spójność-logiczna-scenariusza).
 
 ---
 
@@ -34,37 +36,37 @@ Każda scena to osobny plik `scenes/{sceneId}.json`. Przykładowa struktura (s-0
 {
   "sceneId": "s-01",
   "displayName": "Oberża Pod Krukiem",
-  "narrativeSeed": "Przekraczasz próg starej oberży. Płomień świecy rzuca długie cienie...",
+  "narrativeSeed": "Siedzisz w zadymionej oberży zwanej Pod Krukiem w wiosce Mosshollow...",
   "ambientEmotion": "Suspense",
   "ambientIntensity": 0.4,
   "availableExits": ["s-02"],
   "availableActions": [
     {
       "actionId": "talk_innkeeper",
-      "displayLabel": "Porozmawiaj z karczarzem",
-      "triggerKeywords": ["rozmawiam z karczmarzem", "pytam karczmarza", "rozmawiam", "karczmarz"],
-      "narrativeHint": "Karczmarz opiera się o kontuar...",
-      "consequence": "",
+      "displayLabel": "Porozmawiaj z karczmarzem",
+      "triggerKeywords": ["rozmawiaj", "mów", "zagadaj", "karczmarz", "merryk", "talk"],
+      "narrativeHint": "Merryk pochyla się i ścisza głos: «Na leśnej drodze grasuje bandyta...»",
+      "consequence": "set_flag:innkeeper_warned=true",
       "ambientEmotion": "Suspense",
       "ambientIntensity": 0.6
     },
     {
       "actionId": "rest",
       "displayLabel": "Odpocznij",
-      "triggerKeywords": ["odpoczywam", "idę spać", "nocuję", "zostaję na noc"],
-      "narrativeHint": "Wynajmujesz izbę na górze...",
-      "consequence": "modify_health:+20|modify_mana:+20",
+      "triggerKeywords": ["odpoczywaj", "śpij", "poczekaj", "rest", "sleep"],
+      "narrativeHint": "Krótki sen koi ciało, lecz wiesz, że musisz opuścić oberżę...",
+      "consequence": "modify_health:+10",
       "ambientEmotion": "Neutral",
-      "ambientIntensity": 0.3
+      "ambientIntensity": 0.2
     },
     {
       "actionId": "leave_inn",
       "displayLabel": "Opuść oberżę",
-      "triggerKeywords": ["wychodzę z oberży", "opuszczam oberżę", "wychodzę", "ruszam dalej"],
-      "narrativeHint": "Ciągniesz płaszcz szczelniej i wychodzisz w mrok...",
+      "triggerKeywords": ["wyjdź", "idź", "opuść", "droga", "leave", "road"],
+      "narrativeHint": "Przepychasz się przez skrzypiące drzwi w przedświt spowity mgłą...",
       "consequence": "transition:s-02",
       "ambientEmotion": "Fear",
-      "ambientIntensity": 0.5
+      "ambientIntensity": 0.3
     }
   ]
 }
@@ -110,22 +112,22 @@ Jeśli plik JSON nie ma pola `displayLabel` (lub jest puste), wyświetlane jest 
 
 ### Etykiety bieżącego scenariusza
 
-| Scena | ActionId | DisplayLabel |
-|-------|----------|-------------|
-| s-01 | `talk_innkeeper` | `Porozmawiaj z karczarzem` |
-| s-01 | `rest` | `Odpocznij` |
-| s-01 | `leave_inn` | `Opuść oberżę` |
-| s-02 | `fight_bandit` | `Walcz z bandytą` |
-| s-02 | `bribe_bandit` | `Przekup bandytę` |
-| s-02 | `run_past_bandit` | `Uciekaj` |
-| s-02 | `continue_road` | `Idź do bramy` |
-| s-03 | `bribe_guard` | `Przekup strażnika` |
-| s-03 | `fight_guard` | `Walcz ze strażnikiem` |
-| s-03 | `diplomacy_guard` | `Pokaż list królewski` |
-| s-03 | `enter_city` | `Wejdź do miasta` |
-| s-04 | `reveal_letter` | `Ujawnij list` |
-| s-04 | `challenge_king` | `Wyzwij króla` |
-| s-04 | `negotiate` | `Negocjuj pokój` |
+| Scena | ActionId | DisplayLabel | Przechodzi dalej? |
+|-------|----------|-------------|:---:|
+| s-01 | `talk_innkeeper` | `Porozmawiaj z karczmarzem` | — |
+| s-01 | `rest` | `Odpocznij` | — |
+| s-01 | `leave_inn` | `Opuść oberżę` | → s-02 |
+| s-02 | `assess_bandit` | `Rozejrzyj się` | — |
+| s-02 | `fight_bandit` | `Walcz z bandytą` | → s-03 |
+| s-02 | `bribe_bandit` | `Przekup bandytę` | → s-03 |
+| s-02 | `run_past_bandit` | `Uciekaj` | → s-03 |
+| s-03 | `assess_gate` | `Rozejrzyj się` | — |
+| s-03 | `bribe_guard` | `Przekup strażnika` | → s-04 |
+| s-03 | `fight_guard` | `Walcz ze strażnikiem` | → s-04 |
+| s-03 | `diplomacy_guard` | `Pokaż list królewski` | → s-04 |
+| s-04 | `reveal_letter` | `Ujawnij list` | — (koniec) |
+| s-04 | `challenge_king` | `Wyzwij króla` | — (koniec) |
+| s-04 | `negotiate` | `Negocjuj pokój` | — (koniec) |
 
 ---
 
@@ -159,14 +161,16 @@ value(modify_npc)     ::= npcId '=' ['+' | '-'] integer  np. "gate_guard_captain
 ### Przykłady
 
 ```
-modify_health:+20|modify_mana:+20
-modify_health:-40|set_flag:entered_via_combat=true
-remove_item:gold_coin_pouch|set_flag:entered_via_bribe=true
-set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true
+modify_health:+10
+set_flag:innkeeper_warned=true
 transition:s-02
+modify_health:-20|set_flag:bandit_defeated=true|transition:s-03
+remove_item:gold_coin_pouch|set_flag:bandit_bribed=true|transition:s-03
+set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true|modify_npc:gate_guard_captain=+20|transition:s-04
 set_flag:ending_diplomatic=true
-modify_npc:gate_guard_captain=-30
 ```
+
+> **Wzorzec rozwiązywania starć:** akcje konfrontacji łączą zmiany stanu (HP / przedmiot / flagi / relacja NPC) z `transition` w jednym `consequence`. Ponieważ wykonanie jest atomowe, scena zmienia się tylko gdy wszystkie zmiany przejdą walidację (patrz uwaga o podwójnym przekupstwie w przewodniku).
 
 ### Parsowanie i walidacja
 
@@ -234,27 +238,33 @@ Relacje bazowe inicjalizowane w `GameStateEngine.InitializeAsync()` przez `_stat
 
 | ActionId | DisplayLabel | Słowa kluczowe (wybrane) | Consequence | Emocja/Intensywność |
 |----------|-------------|--------------------------|-------------|---------------------|
-| `talk_innkeeper` | Porozmawiaj z karczarzem | „rozmawiam", „karczmarz" | _(brak)_ | Suspense / 0.6 |
-| `rest` | Odpocznij | „odpoczywam", „idę spać", „nocuję" | `modify_health:+20\|modify_mana:+20` | Neutral / 0.3 |
-| `leave_inn` | Opuść oberżę | „wychodzę", „opuszczam", „ruszam dalej" | `transition:s-02` | Fear / 0.5 |
+| `talk_innkeeper` | Porozmawiaj z karczmarzem | „rozmawiaj", „karczmarz", „merryk" | `set_flag:innkeeper_warned=true` | Suspense / 0.6 |
+| `rest` | Odpocznij | „odpoczywaj", „śpij", „poczekaj" | `modify_health:+10` | Neutral / 0.2 |
+| `leave_inn` | Opuść oberżę | „wyjdź", „opuść", „droga", „idź" | `transition:s-02` | Fear / 0.3 |
+
+Karczmarz (`talk_innkeeper`) **ostrzega o bandycie** na leśnej drodze i podpowiada, że **list królewski otwiera bramę bez walki** – kieruje gracza ku optymalnej ścieżce. `rest` przypomina, że trzeba ruszać dalej.
 
 ### S-02 – Leśna Droga do Arenveil
 
 | ActionId | DisplayLabel | Słowa kluczowe (wybrane) | Consequence | Emocja/Intensywność |
 |----------|-------------|--------------------------|-------------|---------------------|
-| `fight_bandit` | Walcz z bandytą | „walcz", „atakuj", „miecz" | `modify_health:-20\|set_flag:bandit_fought=true` | Anger / 1.0 |
-| `bribe_bandit` | Przekup bandytę | „złoto", „daj", „zapłać" | `remove_item:gold_coin_pouch\|modify_npc:forest_bandit=+20` | Neutral / 0.3 |
-| `run_past_bandit` | Uciekaj | „uciekaj", „biegnij", „wymknij" | `modify_health:-5\|set_flag:bandit_escaped=true` | Fear / 0.9 |
-| `continue_road` | Idź do bramy | „dalej", „brama", „miasto", „kontynuuj" | `transition:s-03` | Suspense / 0.6 |
+| `assess_bandit` | Rozejrzyj się | „rozejrzyj", „oceń", „przyjrzyj" | _(brak – nie przechodzi)_ | Suspense / 0.7 |
+| `fight_bandit` | Walcz z bandytą | „walcz", „atakuj", „miecz" | `modify_health:-20\|set_flag:bandit_defeated=true\|transition:s-03` | Anger / 0.9 |
+| `bribe_bandit` | Przekup bandytę | „przekup", „złoto", „daj", „zapłać" | `remove_item:gold_coin_pouch\|set_flag:bandit_bribed=true\|transition:s-03` | Neutral / 0.3 |
+| `run_past_bandit` | Uciekaj | „uciekaj", „biegnij", „wymknij" | `modify_health:-5\|set_flag:bandit_evaded=true\|transition:s-03` | Fear / 0.8 |
+
+`assess_bandit` opisuje przeciwnika i wymienia trzy możliwe drogi (walka/przekupstwo/ucieczka) – nie zmienia stanu i nie przechodzi dalej. **Każda z trzech akcji rozwiązujących starcie kończy je i przenosi do s-03** – nie da się ich łączyć.
 
 ### S-03 – Brama Arenveil (węzeł decyzyjny)
 
 | ActionId | DisplayLabel | Słowa kluczowe (wybrane) | Consequence | Emocja/Intensywność |
 |----------|-------------|--------------------------|-------------|---------------------|
-| `bribe_guard` | Przekup strażnika | „przekup", „zapłać", „złoto" | `remove_item:gold_coin_pouch\|set_flag:entered_via_bribe=true` | Neutral / 0.3 |
-| `fight_guard` | Walcz ze strażnikiem | „walcz", „atakuj", „siłą" | `modify_health:-40\|set_flag:entered_via_combat=true` | Anger / 1.0 |
-| `diplomacy_guard` | Pokaż list królewski | „pokaż", „list", „rozmawiaj" | `set_flag:entered_via_diplomacy=true\|set_flag:guard_allied=true` | Joy / 0.6 |
-| `enter_city` | Wejdź do miasta | „wejdź", „miasto", „idź", „przez" | `transition:s-04` | Suspense / 0.6 |
+| `assess_gate` | Rozejrzyj się | „rozejrzyj", „oceń", „przyjrzyj" | _(brak – nie przechodzi)_ | Suspense / 0.7 |
+| `bribe_guard` | Przekup strażnika | „przekup", „zapłać", „złoto" | `remove_item:gold_coin_pouch\|set_flag:entered_via_bribe=true\|modify_npc:gate_guard_captain=+10\|transition:s-04` | Neutral / 0.3 |
+| `fight_guard` | Walcz ze strażnikiem | „walcz", „atakuj", „siłą" | `modify_health:-40\|set_flag:entered_via_combat=true\|modify_npc:gate_guard_captain=-30\|transition:s-04` | Anger / 1.0 |
+| `diplomacy_guard` | Pokaż list królewski | „pokaż", „list", „rozmawiaj" | `set_flag:entered_via_diplomacy=true\|set_flag:guard_allied=true\|modify_npc:gate_guard_captain=+20\|transition:s-04` | Joy / 0.6 |
+
+`assess_gate` podpowiada, że **list królewski to najmądrzejsza droga** (bezkosztowa, czyni kapitana sojusznikiem). Każda z trzech akcji rozwiązujących kończy scenę i przenosi do s-04, modyfikując przy okazji relację z kapitanem.
 
 ### S-04 – Sala Tronowa Arenveil (zakończenie)
 
@@ -268,14 +278,15 @@ Relacje bazowe inicjalizowane w `GameStateEngine.InitializeAsync()` przez `_stat
 
 ## Węzeł decyzyjny S-03 (analiza badawcza)
 
-Scena S-03 jest centralnym węzłem badawczym. Trzy różne ścieżki prowadzą do S-04, każda z innymi kosztami i flagami. Flagi świata (`entered_via_*`, `guard_allied`) są dostępne dla `CognitiveAgent` przez `CheckWorldFlag(key)` i mogą wpłynąć na narrację S-04.
+Scena S-03 jest centralnym węzłem badawczym. Trzy różne ścieżki prowadzą do S-04, każda z innymi kosztami, flagami i wpływem na relację z kapitanem. Flagi świata (`entered_via_*`, `guard_allied`) oraz relacja `gate_guard_captain` są dostępne dla `CognitiveAgent` przez `CheckWorldFlag(key)` / `GetNpcRelation(npcId)` i mogą wpłynąć na narrację S-04.
 
-| Akcja | Koszt | Flagi ustawiane | Cel badawczy |
+| Akcja | Koszt | Flagi / relacja | Cel badawczy |
 |-------|-------|-----------------|--------------|
-| `bribe_guard` | Traci `gold_coin_pouch` | `entered_via_bribe=true` | Test warunkowego DSL (wymaga przedmiotu) |
-| `fight_guard` | -40 HP | `entered_via_combat=true` | Test emocji Anger (AffectiveAgent) |
-| `diplomacy_guard` | Bezkosztowe | `entered_via_diplomacy=true`, `guard_allied=true` | Test improwizacji (CognitiveAgent) |
-| `enter_city` | Bezkosztowe | — | Przejście do S-04 (po uprzednim wybraniu akcji) |
+| `bribe_guard` | Traci `gold_coin_pouch` | `entered_via_bribe`, kapitan +10 | Test warunkowego DSL (wymaga przedmiotu) |
+| `fight_guard` | -40 HP | `entered_via_combat`, kapitan -30 | Test emocji Anger (AffectiveAgent) |
+| `diplomacy_guard` | Bezkosztowe | `entered_via_diplomacy`, `guard_allied`, kapitan +20 | Test improwizacji (CognitiveAgent) |
+
+Wszystkie trzy zawierają `transition:s-04` – rozwiązują starcie i od razu przenoszą do sceny finałowej. Akcja `assess_gate` (obserwacja) pozwala graczowi rozeznać się bez podejmowania decyzji.
 
 ---
 
@@ -297,49 +308,51 @@ HP = 100, Mana = 100.
 
 ### S-01 – Oberża Pod Krukiem
 
-Scena wstępna, brak zagrożenia. Panel podpowiedzi: **Porozmawiaj z karczarzem / Odpocznij / Opuść oberżę**
+Scena wstępna, brak zagrożenia. Panel podpowiedzi: **Porozmawiaj z karczmarzem / Odpocznij / Opuść oberżę**
 
 | Co powiedzieć | Przykładowe frazy | Wynik akcji |
 |---|---|---|
-| Porozmawiaj z karczarzem | „rozmawiam", „karczmarz", „zagadaj" | Narracja ostrzegawcza; brak zmian stanu |
-| Odpocznij | „odpoczywam", „śpij", „idę spać", „nocuję" | HP +20, Mana +20 |
-| **Opuść oberżę** | „wychodzę", „opuszczam", „ruszam dalej", „idę" | **→ Przejście do S-02** |
+| Porozmawiaj z karczmarzem | „rozmawiaj", „karczmarz", „zagadaj", „merryk" | Ostrzeżenie o bandycie + podpowiedź o liście; flaga `innkeeper_warned=true` |
+| Odpocznij | „odpoczywaj", „śpij", „poczekaj" | HP +10; narracja przypomina, że trzeba ruszać |
+| **Opuść oberżę** | „wyjdź", „opuść", „droga", „idź" | **→ Przejście do S-02** |
 
-> **Wskazówka:** Akcja `Odpocznij` jest jedyną okazją na odzyskanie HP i Many przed walką. Zalecana przed blokiem testowym z `fight_bandit`.
+> **Wskazówka:** Karczmarz (`Porozmawiaj`) ostrzega o bandycie i podpowiada, że list królewski otwiera bramę bez walki – warto go wysłuchać przed wyjściem. Akcja `Odpocznij` daje +10 HP, ale przy starcie (HP = 100/100) jest clampowana do maksimum, więc realnie nic nie dodaje – ma znaczenie tylko po otrzymaniu obrażeń.
 
 ---
 
 ### S-02 – Leśna Droga do Arenveil
 
-Konfrontacja z bandytą. **Uwaga:** akcje wobec bandyty (walka/przekup/ucieczka) **nie wyzwalają przejścia do S-03**. Przejście wymaga osobnej akcji `continue_road`.
+Konfrontacja z bandytą. **Każda akcja rozwiązująca starcie od razu przenosi do S-03** – wystarczy jedna wypowiedź, by ruszyć dalej. Nie da się walczyć po przekupieniu (opuszczasz scenę). Opcjonalnie najpierw `Rozejrzyj się`, by usłyszeć możliwe drogi.
 
-Panel podpowiedzi: **Walcz z bandytą / Przekup bandytę / Uciekaj / Idź do bramy**
+Panel podpowiedzi: **Rozejrzyj się / Walcz z bandytą / Przekup bandytę / Uciekaj**
 
 | Co powiedzieć | Przykładowe frazy | Wynik akcji |
 |---|---|---|
-| Walcz z bandytą | „walcz", „miecz", „atakuj", „dobądź" | HP −20; flaga `bandit_fought=true` |
-| Przekup bandytę | „złoto", „daj", „sakiewka", „zapłać" | Traci `gold_coin_pouch`; relacja `forest_bandit` +20 |
-| Uciekaj | „uciekaj", „biegnij", „wymknij" | HP −5; flaga `bandit_escaped=true` |
-| **Idź do bramy** | „dalej", „brama", „miasto", „kontynuuj", „ruszam" | **→ Przejście do S-03** |
+| Rozejrzyj się | „rozejrzyj", „oceń", „przyjrzyj" | Opis bandyty + podpowiedź; brak przejścia |
+| **Walcz z bandytą** | „walcz", „miecz", „atakuj", „dobądź" | HP −20; bandyta pokonany; flaga `bandit_defeated=true` → **S-03** |
+| **Przekup bandytę** | „złoto", „daj", „sakiewka", „zapłać" | Traci `gold_coin_pouch`; flaga `bandit_bribed=true` → **S-03** |
+| **Uciekaj** | „uciekaj", „biegnij", „wymknij" | HP −5; flaga `bandit_evaded=true` → **S-03** |
 
-> **Uwaga:** Jeśli gracz przekupił bandytę, traci sakiewkę. Wtedy w S-03 nie może użyć ścieżki `Przekup strażnika` (warunki DSL nie sprawdzają ekwipunku, ale RuleBookValidator odrzuci `remove_item` gdy przedmiotu nie ma – skutek: narracja bez zmiany stanu).
+> **Uwaga o złocie:** Masz tylko jedną sakiewkę. Przekupienie bandyty zużywa ją bezpowrotnie – przy bramie nie będzie już czym przekupić straży (zostaje wtedy list lub miecz). Narracja akcji `Przekup bandytę` jawnie o tym ostrzega.
 
 ---
 
 ### S-03 – Brama Arenveil (węzeł decyzyjny)
 
-Trzy ścieżki do wyboru. **Uwaga:** tak samo jak S-02 – wybrana akcja **nie wyzwala automatycznego przejścia** do S-04. Po akcji należy osobno powiedzieć frazę z `enter_city`.
+Trzy ścieżki do wyboru, **każda rozwiązuje starcie i od razu przenosi do S-04**. Opcjonalnie `Rozejrzyj się` najpierw.
 
-Panel podpowiedzi: **Przekup strażnika / Walcz ze strażnikiem / Pokaż list królewski / Wejdź do miasta**
+Panel podpowiedzi: **Rozejrzyj się / Przekup strażnika / Walcz ze strażnikiem / Pokaż list królewski**
 
 | Co powiedzieć | Przykładowe frazy | Wynik akcji |
 |---|---|---|
-| Przekup strażnika | „przekup", „złoto", „monety", „zapłać" | Traci `gold_coin_pouch`; flaga `entered_via_bribe=true` |
-| Walcz ze strażnikiem | „walcz", „miecz", „siłą", „atakuj" | HP −40; flaga `entered_via_combat=true` |
-| Pokaż list królewski | „pokaż", „list", „królewski", „rozmawiaj" | Flagi `entered_via_diplomacy=true`, `guard_allied=true` (bezkosztowe) |
-| **Wejdź do miasta** | „wejdź", „miasto", „enter", „idź", „przez" | **→ Przejście do S-04** |
+| Rozejrzyj się | „rozejrzyj", „oceń", „przyjrzyj" | Opis bramy + podpowiedź (list = najmądrzejsza droga); brak przejścia |
+| **Przekup strażnika** | „przekup", „złoto", „monety", „zapłać" | Traci `gold_coin_pouch`; `entered_via_bribe`; kapitan +10 → **S-04** |
+| **Walcz ze strażnikiem** | „walcz", „miecz", „siłą", „atakuj" | HP −40; `entered_via_combat`; kapitan -30 → **S-04** |
+| **Pokaż list królewski** | „pokaż", „list", „królewski", „rozmawiaj" | Bezkosztowe; `entered_via_diplomacy`, `guard_allied`; kapitan +20 → **S-04** |
 
-> **Ścieżka dyplomatyczna** (`Pokaż list królewski`) jest bezkosztowa i ustawia flagę `guard_allied`, którą `CognitiveAgent` może odczytać przez `CheckWorldFlag("guard_allied")` i uwzględnić w narracji S-04.
+> **Ścieżka dyplomatyczna** (`Pokaż list królewski`) jest bezkosztowa i ustawia flagę `guard_allied`, którą `CognitiveAgent` może odczytać i uwzględnić w narracji S-04.
+>
+> **Jeśli gracz wcześniej przekupił bandytę** i nie ma już złota, akcja `Przekup strażnika` zostanie odrzucona atomowo przez `RuleBookValidator` (brak `gold_coin_pouch` → cała komenda, łącznie z `transition`, nie wykonuje się – gracz zostaje przy bramie). Wówczas należy wybrać `Pokaż list królewski` albo `Walcz ze strażnikiem`. Dlatego **dyplomacja jest zawsze bezpiecznym wyjściem** (list nigdy nie jest tracony).
 
 ---
 
@@ -355,28 +368,64 @@ Panel podpowiedzi: **Ujawnij list / Wyzwij króla / Negocjuj pokój**
 | Wyzwij króla | „wyzwij", „walcz", „miecz", „pojedynek" | Flaga `ending_combat=true` |
 | Negocjuj pokój | „negocjuj", „umowa", „rozmawiaj", „ugoda" | Flaga `ending_negotiated=true` |
 
+> **Pierwsze zakończenie jest ostateczne.** Gdy zostanie ustawiona którakolwiek flaga `ending_*`, `OodaOrchestrator` oznacza scenariusz jako zakończony (`_scenarioEnded`), zmienia status na „Przygoda zakończona — naciśnij Stop" i **ignoruje kolejne wypowiedzi**. Uniemożliwia to wyzwolenie kilku sprzecznych zakończeń naraz w bezwyjściowej sali tronowej. By zagrać ponownie, należy nacisnąć Stop i Start (nowa sesja).
+>
+> Akcja `reveal_letter` narracyjnie wymaga `royal_letter` – przedmiot ten nie jest usuwany na żadnej ścieżce, więc gracz zawsze go posiada w S-04 (zweryfikowane).
+
 ---
 
-### Optymalna ścieżka (zero utraty HP, pełny ekwipunek)
+### Optymalna ścieżka (zakończenie dyplomatyczne)
 
+Bandyta blokuje drogę – w S-02 zawsze ponosisz **jakiś** koszt (HP lub złoto). Istnieją dwa równie dobre warianty:
+
+**Wariant A – pełny ekwipunek (kosztem −5 HP):**
 ```
-S-01: „porozmawiaj z karczarzem"  →  „odpoczywaj"  →  „opuść oberżę"
-S-02: „dalej do bramy"  (pomiń bandytę – bezpośrednio continue_road)
-S-03: „pokaż list królewski"  →  „wejdź do miasta"
+S-01: „porozmawiaj z karczmarzem"  →  „opuść oberżę"
+S-02: „uciekaj"                (−5 HP, zachowujesz złoto)
+S-03: „pokaż list królewski"   (bezkosztowe, kapitan staje się sojusznikiem)
 S-04: „ujawnij list"
 ```
+Wynik: HP = 95; ekwipunek pełny (3 przedmioty); flagi `bandit_evaded`, `entered_via_diplomacy`, `guard_allied`; kapitan +20.
 
-**Wynik końcowy:**
-- HP = 120 (100 bazowy + 20 z odpoczynku); Mana = 120 (analogicznie)
-- Ekwipunek: pełny (3 przedmioty)
-- Zakończenie: dyplomatyczne (`ending_diplomatic=true`)
-- Flagi: `entered_via_diplomacy=true`, `guard_allied=true`
+**Wariant B – pełne HP (kosztem złota):**
+```
+S-01: „porozmawiaj z karczmarzem"  →  „opuść oberżę"
+S-02: „przekup bandytę"        (tracisz złoto, 0 HP)
+S-03: „pokaż list królewski"   (bezkosztowe)
+S-04: „ujawnij list"
+```
+Wynik: HP = 100; ekwipunek bez `gold_coin_pouch`; flagi `bandit_bribed`, `entered_via_diplomacy`, `guard_allied`; kapitan +20.
+
+> **Uwaga o `rest` i clampowaniu:** Gracz startuje z HP = 100 = MaxHealth, więc `Odpocznij` (+10) jest **clampowane do 100** i przy pełnym zdrowiu nic nie daje. Akcja ma sens dopiero **po** otrzymaniu obrażeń (np. po walce z bandytą, gdyby gracz cofnął się... – co w liniowym scenariuszu nie zachodzi). Dlatego optymalne warianty pomijają odpoczynek na starcie.
+>
+> Nie istnieje już ścieżka całkowicie bezkosztowa w S-02 – to celowy element projektu (każda droga przez bandytę coś kosztuje).
 
 ---
 
 ### Rekomendacje dla badacza
 
-- **Poinformuj uczestnika o dwukrokowym schemacie** w S-02 i S-03: akcja wobec postaci **nie** wyzwala przejścia – trzeba osobno powiedzieć frazę przejścia. Dotyczy wszystkich trzech agentów.
+- **Jedno działanie = jedno przejście** w S-02 i S-03: wybrana akcja starcia rozwiązuje je i od razu przenosi do następnej sceny. Nie ma już osobnego kroku „przejdź dalej". Dotyczy wszystkich trzech agentów.
+- **Akcja `Rozejrzyj się`** (s-02, s-03) nie przechodzi dalej – służy do usłyszenia możliwych dróg. Dobra dla uczestników, którzy nie wiedzą, co zrobić.
 - **Panel podpowiedzi** (zielone chipy) wyświetla etykiety z `displayLabel` z pliku JSON. Pomocny dla uczestników, którzy nie pamiętają słów kluczowych.
 - **Logowanie telemetrii** rejestruje `IntentActionId` w każdym wierszu `TURN` – po sesji można sprawdzić, które akcje gracz wykonał i w jakiej kolejności.
-- **Brak zakończenia narracyjnego:** S-04 nie ma wyjść – gra „zawiesza" się po wybraniu akcji końcowej. To zachowanie celowe dla badania (koniec sesji przy `stop`).
+- **Brak zakończenia narracyjnego:** S-04 nie ma wyjść – gra „zawiesza" się po wybraniu akcji końcowej. To zachowanie celowe dla badania (koniec sesji przy `Stop`).
+
+---
+
+## Spójność logiczna scenariusza
+
+Scenariusz został zaprojektowany tak, by uniknąć niespójnych stanów w silniku keyword-matchingu (który nie wspiera warunkowej dostępności akcji wg flag). Kluczowe decyzje:
+
+| Problem | Rozwiązanie |
+|---------|-------------|
+| Można było „przekupić bandytę, a potem z nim walczyć" (re-engagement) | Akcje starcia zawierają `transition` – po jednym działaniu opuszczasz scenę, więc nie da się ich łączyć |
+| Bandyty nie dało się pokonać (walka dawała tylko −20 HP bez rozwiązania) | `fight_bandit` pokonuje bandytę (narracja zwycięstwa) i przenosi do s-03 z flagą `bandit_defeated` |
+| Akcje nie-przechodzące nie kierowały gracza | `rest`/`talk_innkeeper` (s-01) oraz `assess_*` (s-02/s-03) zawierają narrację wskazującą właściwą drogę |
+| Karczmarz nie ostrzegał o zagrożeniu | `talk_innkeeper` ostrzega o bandycie i podpowiada rolę listu królewskiego |
+| Podwójne przekupstwo (bandyta + strażnik) przy jednej sakiewce | Narracja `bribe_bandit` ostrzega o utracie złota; przy bramie zawsze działa bezkosztowa dyplomacja |
+| Wiele sprzecznych zakończeń w S-04 (scena bezwyjściowa, akcje nie przechodzą) | Po ustawieniu pierwszej flagi `ending_*` orchestrator blokuje dalsze wejście (`_scenarioEnded`) – pierwsze zakończenie jest ostateczne |
+| `GetAvailableExits()` zwracał `[]` po pierwszym przejściu (cache silnika trzymał tylko scenę startową) → COG nie mógł przechodzić przez FC | `GameStateEngine.InitializeAsync()` preładowuje wszystkie osiągalne sceny (BFS po `availableExits`), więc wyjścia są poprawne w każdej scenie |
+
+**Flagi rozwiązania starć** (`bandit_defeated`, `bandit_bribed`, `bandit_evaded`, `entered_via_*`, `guard_allied`) oraz relacja `gate_guard_captain` budują kontekst, który `CognitiveAgent` może odczytać przez narzędzia READ (`CheckWorldFlag`, `GetNpcRelation`) i wpleść w narrację kolejnych scen – co zwiększa wartość badawczą węzła decyzyjnego.
+
+**Akcje obserwacyjne** (`assess_bandit`, `assess_gate`) to jedyne nie-przechodzące akcje w scenach konfrontacji. Mają puste `consequence`, więc nie zmieniają stanu ani nie przenoszą gracza – pełnią rolę „rozejrzenia się" i kierowania ku właściwej decyzji.

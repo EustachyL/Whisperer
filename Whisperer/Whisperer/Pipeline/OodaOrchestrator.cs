@@ -25,6 +25,7 @@ public class OodaOrchestrator
     private string _sessionId = Guid.NewGuid().ToString("N")[..8];
     private int _turnId;
     private bool _isRunning;
+    private bool _scenarioEnded;
 
     public event EventHandler<string>? NarrativeReady;
     public event EventHandler<string>? TranscriptionReady;
@@ -60,6 +61,7 @@ public class OodaOrchestrator
         _isRunning = true;
         _sessionId = Guid.NewGuid().ToString("N")[..8];
         _turnId = 0;
+        _scenarioEnded = false;
 
         await _engine.InitializeAsync();
 
@@ -104,6 +106,14 @@ public class OodaOrchestrator
 
     private async Task ProcessTurnAsync(AudioBuffer buffer)
     {
+        // Once the player has reached a terminal ending (s-04), ignore further input so
+        // they cannot trigger multiple contradictory endings in the exitless throne room.
+        if (_scenarioEnded)
+        {
+            SetStatus("Przygoda zakończona — naciśnij Stop");
+            return;
+        }
+
         var turnId = Interlocked.Increment(ref _turnId);
         var agentId = _agentSwitcher.ActiveAgentId;
         var t0 = buffer.CapturedAt;
@@ -171,6 +181,12 @@ public class OodaOrchestrator
                 intent.ActionId, intent.IsUnknown,
                 action.NarrativeText.Length,
                 t0, t1, t2, t3, t4, t5));
+
+            // Conclude the scenario once a terminal ending flag is set. Only s-04 actions
+            // set ending_* flags, so this also blocks re-triggering a second ending.
+            if (_engine.GetCurrentState().WorldFlags
+                    .Any(f => f.Value && f.Key.StartsWith("ending_", StringComparison.Ordinal)))
+                _scenarioEnded = true;
         }
         catch (Exception ex)
         {
@@ -179,7 +195,7 @@ public class OodaOrchestrator
         }
         finally
         {
-            SetStatus("Słuchanie");
+            SetStatus(_scenarioEnded ? "Przygoda zakończona — naciśnij Stop" : "Słuchanie");
         }
     }
 

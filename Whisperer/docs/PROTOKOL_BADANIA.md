@@ -22,7 +22,7 @@ Badanie porównuje trzy warianty agentów AI (Deterministyczny, Afektywny, Kogni
 │  PRZED SESJĄ (~5 min)                                            │
 │  ResearchSetupPage: ID uczestnika + wybór kolejności agentów     │
 │  Instrukcja: wyjaśnienie gry, mechanika push-to-talk, schemat    │
-│  dwukrokowy S-02/S-03 (akcja + osobne przejście)                 │
+│  model starć S-02/S-03 (jedna akcja rozwiązuje i przenosi dalej) │
 └────────────────────────────┬─────────────────────────────────────┘
                              │
            ┌─────────────────▼─────────────────┐
@@ -284,4 +284,4 @@ Badacz prowadzi rozmowę wg poniższego scenariusza. Notatki lub nagranie audio 
 - [ ] Plik CSV tworzony po pierwszej turze (sprawdź `%AppData%\Whisperer`)
 - [ ] ID uczestnika ustawiony (np. P01)
 - [ ] Kolejność agentów przydzielona wg tabeli kontrabalansowania
-- [ ] Uczestnik poinformowany o schemacie dwukrokowym w S-02 i S-03
+- [ ] Uczestnik poinformowany, że w S-02 i S-03 jedna akcja rozwiązuje starcie i od razu przenosi do następnej sceny

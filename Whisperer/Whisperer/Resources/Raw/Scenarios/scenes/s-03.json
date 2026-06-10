@@ -1,26 +1,35 @@
 {
   "sceneId": "s-03",
   "displayName": "Brama Arenveil",
-  "narrativeSeed": "Brama Arenveil stoi przed tobą – dębowe wrota okute żelazem, dwadzieścia stóp wysokości. Kapitan straży blokuje wejście, dłoń spoczywa na rękojeści miecza. Mierzy cię lodowatym spojrzeniem. Trzy drogi stoją przed tobą.",
+  "narrativeSeed": "Brama Arenveil stoi przed tobą – dębowe wrota okute żelazem, dwadzieścia stóp wysokości. Kapitan straży blokuje wejście, dłoń spoczywa na rękojeści miecza. Mierzy cię lodowatym spojrzeniem. Trzy drogi stoją przed tobą: złoto, stal albo słowo.",
   "ambientEmotion": "Suspense",
   "ambientIntensity": 0.8,
   "availableExits": [ "s-04" ],
   "availableActions": [
     {
+      "actionId": "assess_gate",
+      "displayLabel": "Rozejrzyj się",
+      "triggerKeywords": [ "rozejrzyj", "oceń", "obserwuj", "przyjrzyj", "rozważ", "zbadaj", "patrz", "namyśl", "look", "observe", "assess", "examine" ],
+      "narrativeHint": "Przyglądasz się bramie i jej strażnikowi. Kapitan jest czujny, lecz znużony – takich jak ty widział wielu. Sakiewka złota zamknęłaby mu usta, dobyty miecz otworzyłby drogę siłą... lecz w twojej kalecie spoczywa coś cenniejszego: pieczętowany list królewski. Pokazany we właściwej chwili, otworzy wrota bez kropli krwi i uczyni z kapitana sojusznika.",
+      "consequence": "",
+      "ambientEmotion": "Suspense",
+      "ambientIntensity": 0.7
+    },
+    {
       "actionId": "bribe_guard",
       "displayLabel": "Przekup strażnika",
       "triggerKeywords": [ "przekup", "zapłać", "złoto", "monety", "daj", "pieniądze", "bribe", "pay", "gold", "coins", "money", "offer", "buy" ],
-      "narrativeHint": "Kapitan chowa monety bez mrugnięcia okiem i kiwa głową, żebyś przeszedł.",
-      "consequence": "remove_item:gold_coin_pouch|set_flag:entered_via_bribe=true",
+      "narrativeHint": "Wsuwasz kapitanowi sakiewkę do dłoni. Waży ją krótko, po czym chowa pod płaszcz i bez słowa kiwa głową ku uchylonej furcie. «Nigdy cię tu nie widziałem» – mruczy. Przekraczasz bramę i zanurzasz się w cieniste zaułki Arenveil.",
+      "consequence": "remove_item:gold_coin_pouch|set_flag:entered_via_bribe=true|modify_npc:gate_guard_captain=+10|transition:s-04",
       "ambientEmotion": "Neutral",
       "ambientIntensity": 0.3
     },
     {
       "actionId": "fight_guard",
       "displayLabel": "Walcz ze strażnikiem",
-      "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "siłą", "fight", "attack", "draw", "sword", "force", "rush" ],
-      "narrativeHint": "Dzwony alarmowe biją. Przebijasz się, lecz odnosisz poważną ranę.",
-      "consequence": "modify_health:-40|set_flag:entered_via_combat=true",
+      "triggerKeywords": [ "walcz", "atakuj", "dobądź", "miecz", "siłą", "uderz", "fight", "attack", "draw", "sword", "force", "rush" ],
+      "narrativeHint": "Dobywasz miecza, nim kapitan zdąży krzyknąć. Dzwon alarmowy bije, gdy przebijasz się przez straż w wirze stali i krzyku. Odnosisz ciężką ranę w boku, lecz desperacja niesie cię naprzód – wpadasz przez bramę w ulice Arenveil, zostawiając za sobą zamęt i krew.",
+      "consequence": "modify_health:-40|set_flag:entered_via_combat=true|modify_npc:gate_guard_captain=-30|transition:s-04",
       "ambientEmotion": "Anger",
       "ambientIntensity": 1.0
     },
@@ -28,18 +37,9 @@
       "actionId": "diplomacy_guard",
       "displayLabel": "Pokaż list królewski",
       "triggerKeywords": [ "rozmawiaj", "pokaż", "list", "królewski", "dyplomacja", "przekonaj", "talk", "speak", "letter", "show", "royal", "diplomat", "persuade" ],
-      "narrativeHint": "Wyciągasz królewski list. Oczy kapitana rozszerzają się – cofa się i salutuje.",
-      "consequence": "set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true",
+      "narrativeHint": "Wyciągasz pieczętowany list królewski i unosisz go ku oczom kapitana. Ten blednie, rozpoznając herb Arenveil. Powoli cofa rękę z rękojeści miecza, prostuje się i salutuje. «Wybacz, posłańcze. Brama stoi przed tobą otworem – a ja stoję po twojej stronie». Wkraczasz do miasta z sojusznikiem u boku.",
+      "consequence": "set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true|modify_npc:gate_guard_captain=+20|transition:s-04",
       "ambientEmotion": "Joy",
-      "ambientIntensity": 0.6
-    },
-    {
-      "actionId": "enter_city",
-      "displayLabel": "Wejdź do miasta",
-      "triggerKeywords": [ "wejdź", "idź", "miasto", "przez", "wewnątrz", "enter", "city", "inside", "through", "go", "proceed" ],
-      "narrativeHint": "Przekraczasz bramę i wchodzisz do miasta Arenveil.",
-      "consequence": "transition:s-04",
-      "ambientEmotion": "Suspense",
       "ambientIntensity": 0.6
     }
   ]
