@@ -25,6 +25,8 @@ public class GameStateEngine : IGameStateEngine
 
     public async Task InitializeAsync()
     {
+        _state = new GameStateMutable();
+
         var ruleBook = await _loader.LoadRuleBookAsync();
         _validator = new RuleBookValidator(ruleBook);
         _items = await _loader.LoadItemsAsync();

@@ -118,7 +118,11 @@ public class ElevenLabsSynthesizer : ISpeechSynthesizer
         var player = _audioManager.CreatePlayer(buffer);
         player.Play();
 
-        // Wait for playback to complete (with timeout to prevent indefinite hang on Windows)
+        // Wait for playback to complete. On Windows the audio output pipeline has a
+        // short startup lag – IsPlaying can be false for ~100-200 ms immediately after
+        // Play(), which would exit the loop before any audio is heard. The initial delay
+        // ensures we enter the loop only after the player has actually started.
+        await Task.Delay(200, ct);
         var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
         while (player.IsPlaying && DateTimeOffset.UtcNow < deadline)
             await Task.Delay(100, ct);

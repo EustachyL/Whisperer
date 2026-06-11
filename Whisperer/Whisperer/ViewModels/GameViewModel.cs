@@ -35,6 +35,7 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty] private bool _isAffectiveActive;
     [ObservableProperty] private bool _isCognitiveActive;
     [ObservableProperty] private bool _hasTelemetryData;
+    [ObservableProperty] private bool _isControlPanelVisible;
 
     public ObservableCollection<string> InventoryItems { get; } = [];
     public ObservableCollection<string> AvailableActionHints { get; } = [];
@@ -144,6 +145,9 @@ public partial class GameViewModel : ObservableObject
         IsRecording = false;
         await _orchestrator.StopRecordingAsync();
     }
+
+    [RelayCommand]
+    private void ToggleControlPanel() => IsControlPanelVisible = !IsControlPanelVisible;
 
     [RelayCommand]
     private void SwitchAgent(string agentId)

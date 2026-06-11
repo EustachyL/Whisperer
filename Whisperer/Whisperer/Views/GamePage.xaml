@@ -10,9 +10,10 @@
 
     <ContentPage.Resources>
         <toolkit:InvertedBoolConverter x:Key="InvertBool"/>
-        <toolkit:BoolToObjectConverter x:Key="ActiveAgentColor" TrueObject="#8B0000" FalseObject="#2A2A2A"/>
-        <toolkit:BoolToObjectConverter x:Key="RecordingColor"   TrueObject="#CC2200" FalseObject="#4A3728"/>
-        <toolkit:BoolToObjectConverter x:Key="RecordingLabel"   TrueObject="Zatrzymaj" FalseObject="Nagraj"/>
+        <toolkit:BoolToObjectConverter x:Key="ActiveAgentColor"  TrueObject="#8B0000"  FalseObject="#2A2A2A"/>
+        <toolkit:BoolToObjectConverter x:Key="RecordingColor"    TrueObject="#CC2200"  FalseObject="#4A3728"/>
+        <toolkit:BoolToObjectConverter x:Key="RecordingLabel"    TrueObject="■ Zatrzymaj" FalseObject="● Nagraj"/>
+        <toolkit:BoolToObjectConverter x:Key="PanelToggleLabel"  TrueObject="▲ Schowaj opcje" FalseObject="▼ Start / Stop / Agent"/>
     </ContentPage.Resources>
 
     <!--
@@ -134,61 +135,74 @@
             </CollectionView>
 
             <!-- ─── Controls ─── -->
-            <Grid Grid.Row="6" RowDefinitions="Auto,Auto" RowSpacing="8">
+            <StackLayout Grid.Row="6" Spacing="8">
 
-                <!-- Session + mic buttons -->
-                <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                <!-- Big recording buttons – always visible, dominating the UI -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
 
-                    <!-- Start session -->
+                    <!-- Nagraj / Zatrzymaj -->
                     <Button Grid.Column="0"
-                            Text="Start"
-                            Command="{Binding StartSessionCommand}"
-                            IsEnabled="{Binding IsSessionActive, Converter={StaticResource InvertBool}}"
-                            BackgroundColor="#8B0000" TextColor="White"
-                            FontSize="13" HeightRequest="46" CornerRadius="8"/>
-
-                    <!-- Begin recording -->
-                    <Button Grid.Column="1"
                             Text="{Binding IsRecording, Converter={StaticResource RecordingLabel}}"
                             BackgroundColor="{Binding IsRecording, Converter={StaticResource RecordingColor}}"
                             Command="{Binding StartRecordingCommand}"
                             IsEnabled="{Binding IsSessionActive}"
-                            TextColor="White" FontSize="13"
-                            HeightRequest="46" CornerRadius="8"/>
+                            TextColor="White" FontSize="22" FontAttributes="Bold"
+                            HeightRequest="76" CornerRadius="12"/>
 
-                    <!-- Stop recording (separate button for accessibility) -->
-                    <Button Grid.Column="2"
-                            Text="Wyslij"
+                    <!-- Wyślij -->
+                    <Button Grid.Column="1"
+                            Text="▶ Wyślij"
                             Command="{Binding StopRecordingCommand}"
                             IsEnabled="{Binding IsRecording}"
-                            BackgroundColor="#333333" TextColor="#D4C5A9"
-                            FontSize="13" HeightRequest="46" CornerRadius="8"/>
-
-                    <!-- Stop session -->
-                    <Button Grid.Column="3"
-                            Text="Stop"
-                            Command="{Binding StopSessionCommand}"
-                            IsEnabled="{Binding IsSessionActive}"
-                            BackgroundColor="#2A2A2A" TextColor="#D4C5A9"
-                            FontSize="13" HeightRequest="46" CornerRadius="8"/>
+                            BackgroundColor="#1A4A1A" TextColor="#7ABF7A"
+                            FontSize="22" FontAttributes="Bold"
+                            HeightRequest="76" CornerRadius="12"/>
                 </Grid>
 
-                <!-- Agent switcher -->
-                <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                    <Button Grid.Column="0" Text="Deterministyczny"
-                            Command="{Binding SwitchAgentCommand}" CommandParameter="deterministic"
-                            BackgroundColor="{Binding IsDeterministicActive, Converter={StaticResource ActiveAgentColor}}"
-                            TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
-                    <Button Grid.Column="1" Text="Afektywny"
-                            Command="{Binding SwitchAgentCommand}" CommandParameter="affective"
-                            BackgroundColor="{Binding IsAffectiveActive, Converter={StaticResource ActiveAgentColor}}"
-                            TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
-                    <Button Grid.Column="2" Text="Kognitywny"
-                            Command="{Binding SwitchAgentCommand}" CommandParameter="cognitive"
-                            BackgroundColor="{Binding IsCognitiveActive, Converter={StaticResource ActiveAgentColor}}"
-                            TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
-                </Grid>
-            </Grid>
+                <!-- Collapsible panel toggle -->
+                <Button Text="{Binding IsControlPanelVisible, Converter={StaticResource PanelToggleLabel}}"
+                        Command="{Binding ToggleControlPanelCommand}"
+                        BackgroundColor="#1A1A1A" TextColor="#555555"
+                        FontSize="11" HeightRequest="30" CornerRadius="6"/>
+
+                <!-- Collapsible: Start / Stop + agent switcher -->
+                <StackLayout IsVisible="{Binding IsControlPanelVisible}" Spacing="6">
+
+                    <!-- Start / Stop -->
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button Grid.Column="0"
+                                Text="▶ Start"
+                                Command="{Binding StartSessionCommand}"
+                                IsEnabled="{Binding IsSessionActive, Converter={StaticResource InvertBool}}"
+                                BackgroundColor="#8B0000" TextColor="White"
+                                FontSize="14" HeightRequest="48" CornerRadius="8"/>
+                        <Button Grid.Column="1"
+                                Text="■ Stop"
+                                Command="{Binding StopSessionCommand}"
+                                IsEnabled="{Binding IsSessionActive}"
+                                BackgroundColor="#2A2A2A" TextColor="#D4C5A9"
+                                FontSize="14" HeightRequest="48" CornerRadius="8"/>
+                    </Grid>
+
+                    <!-- Agent switcher -->
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                        <Button Grid.Column="0" Text="Deterministyczny"
+                                Command="{Binding SwitchAgentCommand}" CommandParameter="deterministic"
+                                BackgroundColor="{Binding IsDeterministicActive, Converter={StaticResource ActiveAgentColor}}"
+                                TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
+                        <Button Grid.Column="1" Text="Afektywny"
+                                Command="{Binding SwitchAgentCommand}" CommandParameter="affective"
+                                BackgroundColor="{Binding IsAffectiveActive, Converter={StaticResource ActiveAgentColor}}"
+                                TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
+                        <Button Grid.Column="2" Text="Kognitywny"
+                                Command="{Binding SwitchAgentCommand}" CommandParameter="cognitive"
+                                BackgroundColor="{Binding IsCognitiveActive, Converter={StaticResource ActiveAgentColor}}"
+                                TextColor="#D4C5A9" FontSize="11" HeightRequest="38" CornerRadius="6"/>
+                    </Grid>
+
+                </StackLayout>
+
+            </StackLayout>
 
             <!-- ─── Export button (visible after session ends and telemetry file exists) ─── -->
             <Button Grid.Row="7"
