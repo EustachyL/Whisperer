@@ -55,7 +55,12 @@ public static class MauiProgram
         services.AddSingleton<ManualVadService>();
         services.AddSingleton<IVoiceActivityDetector>(sp => sp.GetRequiredService<ManualVadService>());
         services.AddSingleton<ISpeechTranscriber, WhisperTranscriber>();
-        services.AddSingleton<ISpeechSynthesizer, ElevenLabsSynthesizer>();
+        // DeterministicAgent uses BuiltInSynthesizer (zero-latency, no network).
+        // AffectiveAgent and CognitiveAgent use ElevenLabsSynthesizer (voice modulation).
+        // ISpeechSynthesizer still resolves to ElevenLabs for any interface-based consumers.
+        services.AddSingleton<ElevenLabsSynthesizer>();
+        services.AddSingleton<BuiltInSynthesizer>();
+        services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<ElevenLabsSynthesizer>());
 
         // HttpClient for Whisper + ElevenLabs + AffectiveAgent
         services.AddHttpClient<WhisperTranscriber>();

@@ -88,6 +88,19 @@ public class CognitiveAgent : IAgentBrain
                 }
             }
 
+            // Condition gate: if required flags are not met, treat as unknown so the LLM
+            // improvises. The system prompt already contains world flags, so the model has
+            // enough context to produce a coherent blocked-action response.
+            if (sceneAction is not null)
+            {
+                var worldFlags = obs.CurrentState.WorldFlags.ToDictionary(f => f.Key, f => f.Value);
+                if (!sceneAction.IsAvailableFor(worldFlags))
+                {
+                    sceneAction = null;
+                    resolvedActionId = null;
+                }
+            }
+
             // Build a fresh kernel per turn so the plugin carries the correct turnId
             var kernel = BuildKernel(obs.SessionId, obs.TurnId);
 

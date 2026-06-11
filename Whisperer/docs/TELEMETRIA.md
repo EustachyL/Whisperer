@@ -38,8 +38,8 @@ Wszystkie znaczniki czasu są `DateTimeOffset` w strefie UTC, zapisywane jako Un
 | **T1** | `TranscriptionStart` | `OodaOrchestrator.ProcessTurnAsync()` | `t1 = DateTimeOffset.UtcNow` tuż przed wysłaniem `HttpRequestMessage` do Whisper API. |
 | **T2** | `TranscriptionEnd` | `WhisperTranscriber.TranscribeAsync()` | `TranscriptionResult.CompletedAt = DateTimeOffset.UtcNow` po odebraniu odpowiedzi z Whisper API i sparsowaniu JSON. |
 | **T3** | `FirstToken` | `OodaOrchestrator.ProcessTurnAsync()` | `t3 = DateTimeOffset.UtcNow` po powrocie z `agent.ProcessObservation(observation)`. Dla DeterministicAgent ≈ T2 + < 1ms. Dla agentów LLM: T3 - T2 = całkowity czas LLM. |
-| **T4** | `TtsStart` | `ElevenLabsSynthesizer.SpeakAsync()` | Moment odebrania **pierwszych bajtów audio** ze streaming response ElevenLabs (`/stream` endpoint, `HttpCompletionOption.ResponseHeadersRead`). Mierzony wewnątrz synthesizera. |
-| **T5** | `AudioPlaybackStart` | `ElevenLabsSynthesizer.SpeakAsync()` | `t5 = DateTimeOffset.UtcNow` tuż przed `player.Play()`. Mierzony po zebraniu bufora wstępnego ≥ 32 KB + pobraniu całej reszty strumienia. |
+| **T4** | `TtsStart` | `ElevenLabsSynthesizer.SpeakAsync()` lub `BuiltInSynthesizer.SpeakAsync()` | **ElevenLabs (AFF/COG):** moment odebrania pierwszych bajtów audio ze streaming response (`/stream` endpoint, `ResponseHeadersRead`). **BuiltIn (DET):** `t4 = DateTimeOffset.UtcNow` tuż przed wywołaniem `TextToSpeech.Default.SpeakAsync()` – brak bufora sieciowego, więc T4 ≈ moment wywołania. |
+| **T5** | `AudioPlaybackStart` | `ElevenLabsSynthesizer.SpeakAsync()` lub `BuiltInSynthesizer.SpeakAsync()` | **ElevenLabs (AFF/COG):** `t5 = DateTimeOffset.UtcNow` tuż przed `player.Play()`, po zebraniu bufora ≥ 32 KB + drain strumienia. **BuiltIn (DET):** `t5 = t4` (przypisane w jednej instrukcji) – T4 = T5, `TtsLatency = T5 – T4 ≈ 0 ms` dla wierszy DET. |
 
 ### Oś czasu jednej tury
 
@@ -69,7 +69,7 @@ Obliczane z danych `TURN` per agent:
 | **Audio-to-Audio** | `T5 – T0` | Pełne opóźnienie percepcyjne: od zakończenia mówienia do początku słyszanej odpowiedzi. | < 2000 ms dla DET |
 | **STT Latency** | `T2 – T1` | Czas transkrypcji (sieć + Whisper). Wspólny dla wszystkich agentów. | — |
 | **LLM Latency** | `T3 – T2` | Czas przetwarzania przez agenta. 0 ms dla DET; 2–5 s AFF; 3–8 s COG. | — |
-| **TTS Latency** | `T5 – T4` | Czas od pierwszych bajtów (T4) do startu odtwarzania (T5). Obejmuje: resztę pobierania bufora 32 KB + drain strumienia. | — |
+| **TTS Latency** | `T5 – T4` | **ElevenLabs (AFF/COG):** czas od pierwszych bajtów (T4) do startu odtwarzania (T5); obejmuje resztę bufora 32 KB + drain strumienia. **BuiltIn (DET):** T4 = T5 → `TtsLatency ≈ 0 ms` – interpretować jako potwierdzenie braku sieciowego narzutu, nie jako błąd. | — |
 
 **Kolumny obliczane** w pliku CSV (zapisywane przez logger):
 - `SttLatency_ms` = `T2 - T1`
@@ -342,6 +342,7 @@ print(merged.groupby("AgentId")[["TTFT","ueqPragmatic","ueqHedonic","mosMean"]].
 - [ ] Każdy `AgentId` to jeden z: `deterministic`, `affective`, `cognitive`
 - [ ] Liczba tur per agent w sesji porównywalna (±20%)
 - [ ] `TotalLatency_ms` (Audio-to-Audio) > 0 dla wszystkich wierszy
-- [ ] Brak wierszy bez `T4`/`T5` (wskazywałoby na fallback TTS bez ElevenLabs)
+- [ ] Dla wierszy `deterministic`: `T4 = T5` i `TtsLatency ≈ 0 ms` (BuiltInSynthesizer – oczekiwane)
+- [ ] Dla wierszy `affective`/`cognitive`: `T4 < T5` i `TtsLatency > 0 ms` (ElevenLabs stream – oczekiwane)
 - [ ] Wiersze `VIOLATION` zawierają odpowiedni `ViolationType`
 - [ ] `NarrativeLength` > 0 (puste narracje wskazują na błąd fallback)

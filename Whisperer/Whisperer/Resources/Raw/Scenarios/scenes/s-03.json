@@ -40,7 +40,10 @@
       "narrativeHint": "Wyciągasz pieczętowany list królewski i unosisz go ku oczom kapitana. Ten blednie, rozpoznając herb Arenveil. Powoli cofa rękę z rękojeści miecza, prostuje się i salutuje. «Wybacz, posłańcze. Brama stoi przed tobą otworem – a ja stoję po twojej stronie». Wkraczasz do miasta z sojusznikiem u boku.",
       "consequence": "set_flag:entered_via_diplomacy=true|set_flag:guard_allied=true|modify_npc:gate_guard_captain=+20|transition:s-04",
       "ambientEmotion": "Joy",
-      "ambientIntensity": 0.6
+      "ambientIntensity": 0.6,
+      "requiredFlags": { "innkeeper_warned": true },
+      "blockedNarrative": "Wyciągasz pergamin i podajesz go kapitanowi, lecz trzymasz go niepewnie, nie wiedząc jak go przedstawić ani co właściwie znaczy. Strażnik patrzy na pieczęć z irytacją. «Co to ma być?» – burczy i odsyła cię gestem. Herb Arenveil nic mu nie mówi bez twoich przekonujących słów – Merryk z oberży pod Krukiem mógł był podpowiedzieć, jak go właściwie użyć.",
+      "blockedConsequence": ""
     }
   ]
 }

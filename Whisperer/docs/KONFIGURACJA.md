@@ -136,7 +136,10 @@ Uprawnienie `RECORD_AUDIO` deklarowane w `AndroidManifest.xml`. MAUI wyświetla 
 | OpenAI GPT-4o | rewrite (AFF) | $2.50/1M input tokens | ~$0.05 |
 | OpenAI GPT-4o | FC (COG) | $2.50/1M input tokens | ~$0.08 |
 | ElevenLabs | multilingual v2 | $0.18/1000 znaków | ~$0.15 |
+| **BuiltInSynthesizer (DET)** | OS TTS | **$0.00** | $0.00 |
 | **Łącznie** | | | **~$0.34–0.44/uczestnika** |
+
+> **Uwaga:** `DeterministicAgent` używa `BuiltInSynthesizer` (wbudowany TTS systemu operacyjnego) – zero kosztu ElevenLabs dla bloku DET. Szacunek kosztów zakłada jeden pełny blok AFF i jeden blok COG per uczestnika.
 
 Przy N=20 uczestników (wszystkie trzy bloki per sesja): ~**$7–9 łącznie**.
 

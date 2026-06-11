@@ -37,6 +37,17 @@ public class DeterministicAgent : IAgentBrain
             if (action is null)
                 return Neutralize(_fallback.GetUnknownIntentFallback(scene));
 
+            // Condition gate: if required flags are not set, return the authored blocked narrative.
+            var worldFlags = obs.CurrentState.WorldFlags.ToDictionary(f => f.Key, f => f.Value);
+            if (!action.IsAvailableFor(worldFlags))
+            {
+                var blockedText = string.IsNullOrWhiteSpace(action.BlockedNarrative)
+                    ? _fallback.GetUnknownIntentFallback(scene).NarrativeText
+                    : action.BlockedNarrative;
+                var blockedCmds = GameStateEngine.ParseConsequenceString(action.BlockedConsequence);
+                return new AgentAction(blockedText, EmotionTag.Neutral, 0f, blockedCmds);
+            }
+
             var commands = GameStateEngine.ParseConsequenceString(action.Consequence);
 
             // Linia bazowa: agent deterministyczny NIE cechuje wypowiedzi emocjonalnie –

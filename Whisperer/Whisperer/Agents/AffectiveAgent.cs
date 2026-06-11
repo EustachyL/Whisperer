@@ -3,6 +3,7 @@ using System.Text.Json;
 using Whisperer.Abstractions;
 using Whisperer.GameEngine;
 using Whisperer.Models.Agent;
+using Whisperer.Models.Scenario;
 
 namespace Whisperer.Agents;
 
@@ -38,6 +39,17 @@ public class AffectiveAgent : IAgentBrain
             var sceneAction = scene.AvailableActions.FirstOrDefault(a => a.ActionId == obs.Intent.ActionId);
             if (sceneAction is null)
                 return _fallback.GetUnknownIntentFallback(scene);
+
+            // Condition gate: blocked actions return authored narrative directly, no LLM rewrite.
+            var worldFlags = obs.CurrentState.WorldFlags.ToDictionary(f => f.Key, f => f.Value);
+            if (!sceneAction.IsAvailableFor(worldFlags))
+            {
+                var blockedText = string.IsNullOrWhiteSpace(sceneAction.BlockedNarrative)
+                    ? _fallback.GetUnknownIntentFallback(scene).NarrativeText
+                    : sceneAction.BlockedNarrative;
+                var blockedCmds = GameStateEngine.ParseConsequenceString(sceneAction.BlockedConsequence);
+                return new AgentAction(blockedText, EmotionTag.Neutral, 0.3f, blockedCmds);
+            }
 
             var baseNarrative = sceneAction.NarrativeHint;
             var commands = GameStateEngine.ParseConsequenceString(sceneAction.Consequence);

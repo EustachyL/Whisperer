@@ -95,6 +95,7 @@ Models/
   Scenario/
     SceneDefinition      SceneId + DisplayName + NarrativeSeed + AmbientEmotion + Actions + Exits
     SceneAction          ActionId + TriggerKeywords + NarrativeHint + Consequence + Emotion + DisplayLabel
+                         + RequiredFlags? (dict<string,bool>) + BlockedNarrative + BlockedConsequence
     RuleBook             HealthFloor/Ceiling + InventoryLimit + KnownItemIds/NpcIds
     ItemDefinition       DisplayName + IsBribable + MinBribeAmount + Weight
     NpcDefinition        DisplayName + IsBribable + BaseRelation + FactionId
@@ -115,7 +116,8 @@ Wszystkie serwisy zarejestrowane jako **Singleton** w DI.
 |-------|------|
 | `ManualVadService` | Push-to-talk: `StartRecordingAsync()` / `StopRecordingAsync()`. T0 = `DateTimeOffset.UtcNow` w momencie zatrzymania nagrania. Sprawdza minimum 44 bajtów (nagłówek WAV). Zdarzenie `SpeechDetected<AudioBuffer>`. Zdarzenie `RecordingError<string>` przy błędzie mikrofonu. |
 | `WhisperTranscriber` | POST do `api.openai.com/v1/audio/transcriptions`, model `whisper-1`, język `pl`, format `verbose_json`. Confidence = `1.0 + avg(avg_logprob segmentów)` – mapuje zakres [-1, 0] na [0, 1]. Zwraca `TranscriptionResult(text, confidence, T1, CompletedAt=T2)`. |
-| `ElevenLabsSynthesizer` | Streaming TTS: POST do `/v1/text-to-speech/{voiceId}/stream`, `HttpCompletionOption.ResponseHeadersRead`. Bufor wstępny 32 KB. T4 = pierwsze bajty z API; T5 = przed `player.Play()`. Parametry głosu (stability, similarity_boost, style) dobierane wg `EmotionTag`. Fallback do `TextToSpeech.Default` gdy brak klucza. Zwraca `(T4, T5)`. |
+| `ElevenLabsSynthesizer` | Streaming TTS: POST do `/v1/text-to-speech/{voiceId}/stream`, `HttpCompletionOption.ResponseHeadersRead`. Bufor wstępny 32 KB. T4 = pierwsze bajty z API; T5 = przed `player.Play()`. Parametry głosu (stability, similarity_boost, style) dobierane wg `EmotionTag`. Fallback do `TextToSpeech.Default` gdy brak klucza. Zwraca `(T4, T5)`. Używana przez **AffectiveAgent** i **CognitiveAgent**. |
+| `BuiltInSynthesizer` | TTS bez sieci: `TextToSpeech.Default.SpeakAsync()` (MAUI). Polskie locale (`pl-*`) cachowane przy pierwszym wywołaniu (`GetLocalesAsync()`). Emocja/intensywność ignorowane (OS nie obsługuje modulacji głosu). **T4 ≈ T5 ≈ moment wywołania** (brak bufora streamingowego). Zwraca `(T4, T5)`. Używana wyłącznie przez **DeterministicAgent** – ustanawia latencyjną linię bazową bez żadnych zależności sieciowych. |
 
 #### Safety (4 guardy, uruchamiane sekwencyjnie)
 
@@ -170,7 +172,7 @@ Trzy implementacje `IAgentBrain` + klasy pomocnicze. Szczegóły w [AGENCI.md](A
 
 | Klasa | Opis |
 |-------|------|
-| `OodaOrchestrator` | Główna pętla OODA. Subskrybuje `VAD.SpeechDetected` → uruchamia `ProcessTurnAsync` (fire-and-forget). `sessionId` = 8-znakowy hex GUID generowany przy `StartSessionAsync`. `turnId` inkrementowany przez `Interlocked.Increment`. Emituje zdarzenia: `NarrativeReady`, `TranscriptionReady`, `StatusChanged` dla `GameViewModel`. |
+| `OodaOrchestrator` | Główna pętla OODA. Subskrybuje `VAD.SpeechDetected` → uruchamia `ProcessTurnAsync` (fire-and-forget). `sessionId` = 8-znakowy hex GUID generowany przy `StartSessionAsync`. `turnId` inkrementowany przez `Interlocked.Increment`. Emituje zdarzenia: `NarrativeReady`, `TranscriptionReady`, `StatusChanged` dla `GameViewModel`. Przyjmuje w konstruktorze **oba** syntezatory (`ElevenLabsSynthesizer`, `BuiltInSynthesizer`); właściwość `ActiveSynthesizer` wybiera odpowiedni na podstawie `AgentSwitcher.ActiveAgentId` (DET → BuiltIn, pozostałe → ElevenLabs). Pole `_scenarioEnded` blokuje dalsze tury po ustawieniu flagi `ending_*` w S-04 – zapobiega wielokrotnym sprzecznym zakończeniom; po blokadzie syntezator wypowiada komunikat zamknięcia scenariusza. |
 | `AgentSwitcher` | Słownik `agentId → IAgentBrain` budowany z `IEnumerable<IAgentBrain>` (DI multi-registration). Właściwość `ActiveAgentId` z walidacją. `AvailableAgentIds` zwraca listę kluczy. Zmiana aktywnego agenta w runtime nie przerywa bieżącej sesji (FR-08). |
 
 ### 7. UI (`Views/` + `ViewModels/`)
@@ -261,10 +263,12 @@ ProcessTurnAsync(AudioBuffer buffer):
 
 6. [Act – TTS]
    SetStatus("Synteza mowy…")
-   (t4, t5) = await synthesizer.SpeakAsync(
+   // ActiveSynthesizer: BuiltInSynthesizer gdy AgentId=="deterministic",
+   //                    ElevenLabsSynthesizer dla "affective" i "cognitive"
+   (t4, t5) = await ActiveSynthesizer.SpeakAsync(
        action.NarrativeText, action.Emotion, action.EmotionIntensity)
-   // T4 = pierwsze bajty audio z ElevenLabs stream
-   // T5 = tuż przed player.Play() po zebraniu bufora 32 KB + drain reszty
+   // BuiltIn (DET):  T4 ≈ T5 ≈ moment wywołania (zero sieci)
+   // ElevenLabs (AFF/COG): T4 = pierwsze bajty ze stream; T5 = tuż przed player.Play()
 
 7. [Telemetry]
    telemetry.LogTurn(TurnTimestamps(
@@ -273,9 +277,15 @@ ProcessTurnAsync(AudioBuffer buffer):
        action.NarrativeText.Length,
        t0, t1, t2, t3, t4, t5))
 
-8. [Cleanup]
-   SetStatus("Słuchanie")
-   ← gotowy na kolejną turę
+8. [Koniec scenariusza – jednorazowe, po pierwszej turze z flagą ending_*]
+   jeśli !_scenarioEnded i WorldFlags zawiera f.Key.StartsWith("ending_") i f.Value=true:
+     _scenarioEnded = true
+     await ActiveSynthesizer.SpeakAsync(
+         "Tym samym kończy się twoja historia w Arenveil...", Neutral, 0.5)
+
+9. [Cleanup]
+   SetStatus(_scenarioEnded ? "Przygoda zakończona — naciśnij Stop" : "Słuchanie")
+   jeśli _scenarioEnded: kolejne wejścia do ProcessTurnAsync są ignorowane
 ```
 
 ---
@@ -304,7 +314,12 @@ services.AddSingleton<ISafetyNetGuard, TranscriptionQualityGuard>();
 services.AddSingleton<ManualVadService>();
 services.AddSingleton<IVoiceActivityDetector>(sp => sp.GetRequiredService<ManualVadService>());
 services.AddSingleton<ISpeechTranscriber, WhisperTranscriber>();
-services.AddSingleton<ISpeechSynthesizer, ElevenLabsSynthesizer>();
+// DeterministicAgent → BuiltInSynthesizer (zero-latency, brak sieci)
+// AffectiveAgent / CognitiveAgent → ElevenLabsSynthesizer (voice modulation)
+// ISpeechSynthesizer jako interfejs rozwiązuje się do ElevenLabs (konsumenci legacy)
+services.AddSingleton<ElevenLabsSynthesizer>();
+services.AddSingleton<BuiltInSynthesizer>();
+services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<ElevenLabsSynthesizer>());
 
 // HTTP (osobne named/typed klienty per zewnętrzne API)
 services.AddHttpClient<WhisperTranscriber>();
@@ -346,8 +361,8 @@ services.AddTransient<GamePage>();
 |-----------|-----------|
 | Guard nie przeszedł | Log `GUARD_*` VIOLATION, TTS „Nie dosłyszałem", kontynuacja sesji |
 | Whisper HTTP error | Wyjątek propaguje do `catch` w `ProcessTurnAsync` → log `PIPELINE_ERROR` → TTS fallback |
-| ElevenLabs HTTP error | Wyjątek w `SpeakAsync` → propaguje → TTS `TextToSpeech.Default.SpeakAsync` (fallback) |
-| Pusty klucz API | Fallback do wbudowanego TTS; CognitiveAgent/AffectiveAgent działają jak DeterministicAgent |
+| ElevenLabs HTTP error | Wyjątek w `SpeakAsync` → propaguje → `catch` w `ProcessTurnAsync` → log `PIPELINE_ERROR` → TTS „Narracja się urywa" przez `ActiveSynthesizer` |
+| Pusty klucz API | AFF/COG: fallback do wbudowanego TTS; działają jak DeterministicAgent. DET: BuiltInSynthesizer zawsze aktywny (nie zależy od klucza). |
 | Wyjątek w agencie | `catch` w `ProcessObservation` → `FallbackHandler.GetErrorFallback()` |
 | Wyjątek w `ProcessTurnAsync` | `catch(Exception)` → log `PIPELINE_ERROR` → TTS „Narracja się urywa" |
 | Mikrofon niedostępny | `RecordingError` event → `DisplayAlert` w UI, `IsRecording = false` |
@@ -368,3 +383,5 @@ services.AddTransient<GamePage>();
 | Client-side telemetria (bez serwera) | Eliminuje zmienne zakłócające latencję sieciową w pomiarach |
 | `StateCommands = []` dla CognitiveAgent | FC WRITE tools bezpośrednio modyfikują stan; uniknięcie podwójnego aplikowania zmian |
 | Zawsze sprawdzana zmiana sceny w OODA | Obsługuje zarówno DSL `transition:` (DET/AFF) jak i `TransitionToScene` przez FC (COG) |
+| Dual-synthesizer w `OodaOrchestrator` | `ISpeechSynthesizer` DI może rozwiązać tylko jedną implementację. Rozwiązanie: oba syntezatory wstrzykiwane jako konkretne typy; `ActiveSynthesizer` dobiera odpowiedni w czasie wywołania na podstawie `AgentSwitcher.ActiveAgentId`. Latencja TTS DET = 0 ms sieciowych; AFF/COG = streaming ElevenLabs. |
+| `SceneAction.RequiredFlags` + `IsAvailableFor` | Keyword-matcher nie wspiera warunkowej dostępności akcji. Warunek sprawdzany jest w agentach (po dopasowaniu słowa kluczowego): DET/AFF wracają `BlockedNarrative`; COG zeruje `sceneAction` i pozwala LLM improwizować z kontekstem flag. |

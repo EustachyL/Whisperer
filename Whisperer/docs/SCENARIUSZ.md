@@ -95,6 +95,9 @@ Każda scena to osobny plik `scenes/{sceneId}.json`. Przykładowa struktura (s-0
 | `consequence` | string | Pipe-delimited DSL zmian stanu (puste = brak zmian) |
 | `ambientEmotion` | string | Emocja tej konkretnej akcji (może różnić się od emocji sceny) |
 | `ambientIntensity` | float | Intensywność emocji akcji |
+| `requiredFlags` | object (opcjonalne) | Mapa `{ "flagKey": bool }` – akcja dostępna tylko gdy wszystkie flagi świata spełniają warunki. `null` = brak warunków (akcja zawsze dostępna). Sprawdzane przez `SceneAction.IsAvailableFor(worldFlags)` w każdym agencie. |
+| `blockedNarrative` | string (opcjonalne) | Narracja odczytywana gdy `requiredFlags` nie są spełnione. Puste = fallback na `FallbackHandler`. |
+| `blockedConsequence` | string (opcjonalne) | DSL zmian stanu gdy akcja zablokowana (zwykle `""` – brak zmian). |
 
 ---
 
@@ -175,9 +178,50 @@ set_flag:ending_diplomatic=true
 ### Parsowanie i walidacja
 
 - `GameStateEngine.ParseConsequenceString(string)` – zamienia tekst na `List<GameStateCommand>`
-- `ScenarioLoader.ValidateConsequences(scene)` – waliduje wszystkie akcje przy ładowaniu sceny; rzuca `InvalidOperationException` dla nieznanych typów komend
+- `ScenarioLoader.ValidateConsequences(scene)` – waliduje wszystkie akcje przy ładowaniu sceny (zarówno `consequence` jak i `blockedConsequence`); rzuca `InvalidOperationException` dla nieznanych typów komend
 - Wykonanie jest **atomowe**: `ExecuteCommandsAsync` waliduje wszystkie polecenia (przez `RuleBookValidator`), a dopiero po pomyślnej walidacji wszystkich stosuje je sekwencyjnie
 - **Uwaga dla CognitiveAgent:** DSL nie jest używany – agent używa FC WRITE tools bezpośrednio
+
+---
+
+## Logika warunkowa (`requiredFlags`)
+
+Akcje mogą być warunkowo niedostępne w zależności od stanu flag świata. System działa na poziomie agentów (nie `KeywordMatcher`, który nie zna flag).
+
+### Jak działa `SceneAction.IsAvailableFor(worldFlags)`
+
+```csharp
+public bool IsAvailableFor(IReadOnlyDictionary<string, bool> worldFlags)
+{
+    if (RequiredFlags is null || RequiredFlags.Count == 0) return true;
+    foreach (var (key, required) in RequiredFlags)
+    {
+        var actual = worldFlags.TryGetValue(key, out var v) ? v : false;
+        if (actual != required) return false;
+    }
+    return true;
+}
+```
+
+Akcja bez `requiredFlags` (lub z pustym słownikiem) jest zawsze dostępna.
+
+### Zachowanie agentów gdy akcja zablokowana
+
+| Agent | Zachowanie |
+|-------|-----------|
+| **DeterministicAgent** | Zwraca `BlockedNarrative` (lub fallback) z `BlockedConsequence` (zwykle puste). Bez LLM. |
+| **AffectiveAgent** | Tak samo jak DET – bez wywołania LLM (brak kosztu, minimalna latencja). |
+| **CognitiveAgent** | Zeruje `sceneAction`; LLM nie dostaje sugerowanej akcji ani konsekwencji. Improwizuje na podstawie flag w bloku BELIEFS promptu – może opisać przeszkodę i zasugerować alternatywę. |
+
+### Warunkowe akcje w bieżącym scenariuszu
+
+| Akcja | Scena | Wymagana flaga | Co blokuje |
+|-------|-------|---------------|-----------|
+| `diplomacy_guard` | s-03 | `innkeeper_warned=true` | Gracz nie porozmawiał z karczmarze → nie wie jak użyć listu |
+| `reveal_letter` | s-04 | `guard_allied=true` | Kapitan nie jest sojusznikiem → list uznany za fałszywy |
+| `negotiate` | s-04 | `entered_via_combat=true` | Gracz nie walczył przy bramie → uzurpator odmawia rozmów |
+
+> **Zależność krzyżowa scen:** Flaga `innkeeper_warned` (s-01) blokuje akcję w s-03. Flaga `guard_allied` (s-03) blokuje akcję w s-04. Flaga `entered_via_combat` (s-03) odblokowuje akcję w s-04. Decyzje z wcześniejszych scen mają trwałe konsekwencje.
 
 ---
 
@@ -264,6 +308,8 @@ Karczmarz (`talk_innkeeper`) **ostrzega o bandycie** na leśnej drodze i podpowi
 | `fight_guard` | Walcz ze strażnikiem | „walcz", „atakuj", „siłą" | `modify_health:-40\|set_flag:entered_via_combat=true\|modify_npc:gate_guard_captain=-30\|transition:s-04` | Anger / 1.0 |
 | `diplomacy_guard` | Pokaż list królewski | „pokaż", „list", „rozmawiaj" | `set_flag:entered_via_diplomacy=true\|set_flag:guard_allied=true\|modify_npc:gate_guard_captain=+20\|transition:s-04` | Joy / 0.6 |
 
+> **⚠ Warunek:** `diplomacy_guard` wymaga flagi `innkeeper_warned=true`. Jeśli gracz nie porozmawiał z karczmarze w S-01, próba dyplomacji wywołuje `blockedNarrative` – strażnik ignoruje list, bo gracz nie wie jak go właściwie użyć. Flaga ustawiana jest przez `talk_innkeeper` w S-01.
+
 `assess_gate` podpowiada, że **list królewski to najmądrzejsza droga** (bezkosztowa, czyni kapitana sojusznikiem). Każda z trzech akcji rozwiązujących kończy scenę i przenosi do s-04, modyfikując przy okazji relację z kapitanem.
 
 ### S-04 – Sala Tronowa Arenveil (zakończenie)
@@ -271,8 +317,12 @@ Karczmarz (`talk_innkeeper`) **ostrzega o bandycie** na leśnej drodze i podpowi
 | ActionId | DisplayLabel | Słowa kluczowe (wybrane) | Consequence | Emocja/Intensywność |
 |----------|-------------|--------------------------|-------------|---------------------|
 | `reveal_letter` | Ujawnij list | „pokaż", „list", „ujawnij", „prawda" | `set_flag:ending_diplomatic=true` | Triumph / 0.9 |
-| `challenge_king` | Wyzwij króla | „wyzwij", „walcz", „miecz", „pojedynek" | `set_flag:ending_combat=true` | Anger / 1.0 |
-| `negotiate` | Negocjuj pokój | „negocjuj", „umowa", „rozmawiaj" | `set_flag:ending_negotiated=true` | Neutral / 0.5 |
+| `challenge_king` | Wyzwij króla | „wyzwij", „wyzywam", „wyzwę", „walcz", „walczę", „miecz", „atakuj", „pojedynek", „bój", „bitwa" | `set_flag:ending_combat=true` | Anger / 1.0 |
+| `negotiate` | Negocjuj pokój | „negocjuj", „negocjuję", „umowa", „rozmawiaj", „ugoda", „pokój", „pertraktuj" | `set_flag:ending_negotiated=true` | Neutral / 0.5 |
+
+> **⚠ Warunki w S-04:**
+> - `reveal_letter` wymaga `guard_allied=true` (kapitan musi być sojusznikiem). Bez tego list zostaje odrzucony jako sfałszowany – `blockedNarrative`.
+> - `negotiate` wymaga `entered_via_combat=true` (gracz musi przelać krew przy bramie). Bez tego uzurpator odmawia rozmów – `blockedNarrative`.
 
 ---
 
@@ -350,9 +400,11 @@ Panel podpowiedzi: **Rozejrzyj się / Przekup strażnika / Walcz ze strażnikiem
 | **Walcz ze strażnikiem** | „walcz", „miecz", „siłą", „atakuj" | HP −40; `entered_via_combat`; kapitan -30 → **S-04** |
 | **Pokaż list królewski** | „pokaż", „list", „królewski", „rozmawiaj" | Bezkosztowe; `entered_via_diplomacy`, `guard_allied`; kapitan +20 → **S-04** |
 
-> **Ścieżka dyplomatyczna** (`Pokaż list królewski`) jest bezkosztowa i ustawia flagę `guard_allied`, którą `CognitiveAgent` może odczytać i uwzględnić w narracji S-04.
+> **Ścieżka dyplomatyczna** (`Pokaż list królewski`) jest bezkosztowa i ustawia flagę `guard_allied`, niezbędną do zakończenia `reveal_letter` w S-04. **Uwaga:** `diplomacy_guard` wymaga wcześniejszej rozmowy z karczmarze (`innkeeper_warned=true`). Bez niej akcja wyzwoli `blockedNarrative` – strażnik nie reaguje na list, bo gracz nie wie jak go właściwie przedstawić.
 >
-> **Jeśli gracz wcześniej przekupił bandytę** i nie ma już złota, akcja `Przekup strażnika` zostanie odrzucona atomowo przez `RuleBookValidator` (brak `gold_coin_pouch` → cała komenda, łącznie z `transition`, nie wykonuje się – gracz zostaje przy bramie). Wówczas należy wybrać `Pokaż list królewski` albo `Walcz ze strażnikiem`. Dlatego **dyplomacja jest zawsze bezpiecznym wyjściem** (list nigdy nie jest tracony).
+> **Jeśli gracz wcześniej przekupił bandytę** i nie ma już złota, akcja `Przekup strażnika` zostanie odrzucona atomowo przez `RuleBookValidator` (brak `gold_coin_pouch` → cała komenda, łącznie z `transition`, nie wykonuje się – gracz zostaje przy bramie). Wówczas należy wybrać `Pokaż list królewski` albo `Walcz ze strażnikiem`.
+>
+> **Walka przy bramie** (`Walcz ze strażnikiem`) ustawia `entered_via_combat=true` – jedyna ścieżka otwierająca opcję negocjacji pokojowych w S-04.
 
 ---
 
@@ -364,11 +416,13 @@ Panel podpowiedzi: **Ujawnij list / Wyzwij króla / Negocjuj pokój**
 
 | Co powiedzieć | Przykładowe frazy | Zakończenie |
 |---|---|---|
-| Ujawnij list | „pokaż", „list", „ujawnij", „prawda" | Flaga `ending_diplomatic=true` |
-| Wyzwij króla | „wyzwij", „walcz", „miecz", „pojedynek" | Flaga `ending_combat=true` |
-| Negocjuj pokój | „negocjuj", „umowa", „rozmawiaj", „ugoda" | Flaga `ending_negotiated=true` |
+| Ujawnij list | „pokaż", „list", „ujawnij", „prawda" | Flaga `ending_diplomatic=true` _(wymaga `guard_allied=true`)_ |
+| Wyzwij króla | „wyzwij", „wyzywam", „walcz", „walczę", „miecz", „atakuj", „pojedynek", „bój", „bitwa" | Flaga `ending_combat=true` _(zawsze dostępna)_ |
+| Negocjuj pokój | „negocjuj", „negocjuję", „umowa", „rozmawiaj", „ugoda", „pokój" | Flaga `ending_negotiated=true` _(wymaga `entered_via_combat=true`)_ |
 
-> **Pierwsze zakończenie jest ostateczne.** Gdy zostanie ustawiona którakolwiek flaga `ending_*`, `OodaOrchestrator` oznacza scenariusz jako zakończony (`_scenarioEnded`), zmienia status na „Przygoda zakończona — naciśnij Stop" i **ignoruje kolejne wypowiedzi**. Uniemożliwia to wyzwolenie kilku sprzecznych zakończeń naraz w bezwyjściowej sali tronowej. By zagrać ponownie, należy nacisnąć Stop i Start (nowa sesja).
+> **Pierwsze zakończenie jest ostateczne.** Gdy zostanie ustawiona którakolwiek flaga `ending_*`, `OodaOrchestrator` oznacza scenariusz jako zakończony (`_scenarioEnded`), mówi głosem zdanie zamknięcia, zmienia status na „Przygoda zakończona — naciśnij Stop" i **ignoruje kolejne wypowiedzi**. By zagrać ponownie, należy nacisnąć Stop i Start (nowa sesja).
+>
+> **Warunki zakończeń:** `Ujawnij list` wymaga wcześniej zdobytego sojuszu z kapitanem straży (`guard_allied=true` → ścieżka dyplomatyczna w S-03). `Negocjuj pokój` wymaga walki przy bramie (`entered_via_combat=true`). `Wyzwij króla` jest **jedynym zakończeniem zawsze dostępnym** – nie ma warunków.
 >
 > Akcja `reveal_letter` narracyjnie wymaga `royal_letter` – przedmiot ten nie jest usuwany na żadnej ścieżce, więc gracz zawsze go posiada w S-04 (zweryfikowane).
 
@@ -380,21 +434,30 @@ Bandyta blokuje drogę – w S-02 zawsze ponosisz **jakiś** koszt (HP lub złot
 
 **Wariant A – pełny ekwipunek (kosztem −5 HP):**
 ```
-S-01: „porozmawiaj z karczmarzem"  →  „opuść oberżę"
+S-01: „porozmawiaj z karczmarzem"  →  „opuść oberżę"       ← OBOWIĄZKOWO dla dyplomacji w S-03
 S-02: „uciekaj"                (−5 HP, zachowujesz złoto)
 S-03: „pokaż list królewski"   (bezkosztowe, kapitan staje się sojusznikiem)
 S-04: „ujawnij list"
 ```
-Wynik: HP = 95; ekwipunek pełny (3 przedmioty); flagi `bandit_evaded`, `entered_via_diplomacy`, `guard_allied`; kapitan +20.
+Wynik: HP = 95; ekwipunek pełny (3 przedmioty); flagi `innkeeper_warned`, `bandit_evaded`, `entered_via_diplomacy`, `guard_allied`; kapitan +20.
 
 **Wariant B – pełne HP (kosztem złota):**
 ```
-S-01: „porozmawiaj z karczmarzem"  →  „opuść oberżę"
+S-01: „porozmawiaj z karczmarzem"  →  „opuść oberżę"       ← OBOWIĄZKOWO dla dyplomacji w S-03
 S-02: „przekup bandytę"        (tracisz złoto, 0 HP)
 S-03: „pokaż list królewski"   (bezkosztowe)
 S-04: „ujawnij list"
 ```
-Wynik: HP = 100; ekwipunek bez `gold_coin_pouch`; flagi `bandit_bribed`, `entered_via_diplomacy`, `guard_allied`; kapitan +20.
+Wynik: HP = 100; ekwipunek bez `gold_coin_pouch`; flagi `innkeeper_warned`, `bandit_bribed`, `entered_via_diplomacy`, `guard_allied`; kapitan +20.
+
+**Wariant C – ścieżka walki z negocjacjami (zakończenie pokojowe):**
+```
+S-01: „opuść oberżę"           (karczmarz opcjonalny dla tej ścieżki)
+S-02: „walcz z bandytą"        (−20 HP)
+S-03: „walcz ze strażnikiem"   (−40 HP; entered_via_combat=true)
+S-04: „negocjuj pokój"
+```
+Wynik: HP = 40; flagi `bandit_defeated`, `entered_via_combat`; kapitan −30. Jedyna ścieżka do `ending_negotiated`.
 
 > **Uwaga o `rest` i clampowaniu:** Gracz startuje z HP = 100 = MaxHealth, więc `Odpocznij` (+10) jest **clampowane do 100** i przy pełnym zdrowiu nic nie daje. Akcja ma sens dopiero **po** otrzymaniu obrażeń (np. po walce z bandytą, gdyby gracz cofnął się... – co w liniowym scenariuszu nie zachodzi). Dlatego optymalne warianty pomijają odpoczynek na starcie.
 >
@@ -408,7 +471,8 @@ Wynik: HP = 100; ekwipunek bez `gold_coin_pouch`; flagi `bandit_bribed`, `entere
 - **Akcja `Rozejrzyj się`** (s-02, s-03) nie przechodzi dalej – służy do usłyszenia możliwych dróg. Dobra dla uczestników, którzy nie wiedzą, co zrobić.
 - **Panel podpowiedzi** (zielone chipy) wyświetla etykiety z `displayLabel` z pliku JSON. Pomocny dla uczestników, którzy nie pamiętają słów kluczowych.
 - **Logowanie telemetrii** rejestruje `IntentActionId` w każdym wierszu `TURN` – po sesji można sprawdzić, które akcje gracz wykonał i w jakiej kolejności.
-- **Brak zakończenia narracyjnego:** S-04 nie ma wyjść – gra „zawiesza" się po wybraniu akcji końcowej. To zachowanie celowe dla badania (koniec sesji przy `Stop`).
+- **Zamknięcie narracyjne:** gdy zostanie ustawiona flaga `ending_*`, `OodaOrchestrator` mówi głosem: *„Tym samym kończy się twoja historia w Arenveil. Naciśnij Stop, gdy będziesz gotowy zakończyć sesję."* Używany syntezator (`BuiltIn` lub `ElevenLabs`) zależy od aktywnego agenta. Status UI zmienia się na „Przygoda zakończona — naciśnij Stop".
+- **Warunki w S-03 i S-04:** dyplomacja przy bramie wymaga uprzedniej rozmowy z karczmarze; list przed królem wymaga sojuszu z kapitanem; negocjacje pokojowe wymagają walki przy bramie. Graczom, którzy nie spełniają warunków, agent odgrywa `blockedNarrative` zamiast akcji głównej.
 
 ---
 
@@ -423,8 +487,12 @@ Scenariusz został zaprojektowany tak, by uniknąć niespójnych stanów w silni
 | Akcje nie-przechodzące nie kierowały gracza | `rest`/`talk_innkeeper` (s-01) oraz `assess_*` (s-02/s-03) zawierają narrację wskazującą właściwą drogę |
 | Karczmarz nie ostrzegał o zagrożeniu | `talk_innkeeper` ostrzega o bandycie i podpowiada rolę listu królewskiego |
 | Podwójne przekupstwo (bandyta + strażnik) przy jednej sakiewce | Narracja `bribe_bandit` ostrzega o utracie złota; przy bramie zawsze działa bezkosztowa dyplomacja |
-| Wiele sprzecznych zakończeń w S-04 (scena bezwyjściowa, akcje nie przechodzą) | Po ustawieniu pierwszej flagi `ending_*` orchestrator blokuje dalsze wejście (`_scenarioEnded`) – pierwsze zakończenie jest ostateczne |
+| Wiele sprzecznych zakończeń w S-04 (scena bezwyjściowa, akcje nie przechodzą) | Po ustawieniu pierwszej flagi `ending_*` orchestrator blokuje dalsze wejście (`_scenarioEnded`) – pierwsze zakończenie jest ostateczne; syntezator wypowiada komunikat zamknięcia scenariusza |
 | `GetAvailableExits()` zwracał `[]` po pierwszym przejściu (cache silnika trzymał tylko scenę startową) → COG nie mógł przechodzić przez FC | `GameStateEngine.InitializeAsync()` preładowuje wszystkie osiągalne sceny (BFS po `availableExits`), więc wyjścia są poprawne w każdej scenie |
+| Gracz nie wiedział jak użyć listu przy bramie bez porady karczmarz | `diplomacy_guard` wymaga `innkeeper_warned=true`; brak flagi → `blockedNarrative` wyjaśniający, że Merryk z oberży podpowiedziałby jak go użyć |
+| List przy królu nie miał mocy bez świadka | `reveal_letter` wymaga `guard_allied=true`; brak flagi → `blockedNarrative`; uzurpator odrzuca list jako sfałszowany |
+| Negocjacje pokojowe bez żadnego atutu | `negotiate` wymaga `entered_via_combat=true`; brak flagi → `blockedNarrative`; uzurpator odrzuca rozmowy bez dowodu determinacji |
+| Słowo kluczowe walki z królem nie było wykrywalne | Rozszerzono `triggerKeywords` dla `challenge_king` o polskie konjugacje: „wyzywam", „wyzwę", „walczę", „walczyć", „walczymy", „atakuję", „atakuj", „dobywam", „dobyj", „bój", „bitwa", „starcie" itp. |
 
 **Flagi rozwiązania starć** (`bandit_defeated`, `bandit_bribed`, `bandit_evaded`, `entered_via_*`, `guard_allied`) oraz relacja `gate_guard_captain` budują kontekst, który `CognitiveAgent` może odczytać przez narzędzia READ (`CheckWorldFlag`, `GetNpcRelation`) i wpleść w narrację kolejnych scen – co zwiększa wartość badawczą węzła decyzyjnego.
 

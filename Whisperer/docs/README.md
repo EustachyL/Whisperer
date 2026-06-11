@@ -28,7 +28,8 @@ Wszystkie pomiary odbywają się po stronie klienta (brak backendu), co eliminuj
 | UI toolkit | CommunityToolkit.Maui | 9.x |
 | Audio (nagrywanie/odtwarzanie) | Plugin.Maui.Audio | 3.x |
 | Transkrypcja mowy (STT) | OpenAI Whisper API | `whisper-1`, język: `pl`, format: `verbose_json` |
-| Synteza mowy (TTS) | ElevenLabs TTS API | `eleven_multilingual_v2`, endpoint `/stream` |
+| Synteza mowy (TTS) – DeterministicAgent | OS BuiltIn (`TextToSpeech.Default`) | MAUI `TextToSpeech`, polskie locale, zero sieci |
+| Synteza mowy (TTS) – AFF/COG | ElevenLabs TTS API | `eleven_multilingual_v2`, endpoint `/stream` |
 | Orkiestracja LLM | Microsoft Semantic Kernel | 1.x |
 | Model językowy (kognitywny) | OpenAI GPT-4o | Function Calling |
 | Model językowy (afektywny) | OpenAI GPT-4o-mini + GPT-4o | 2 wywołania / turę |
@@ -64,7 +65,9 @@ Architektura aplikacji opiera się na pętli OODA (Observe–Orient–Decide–A
    ┌────▼────┐
    │   ACT   │  GameStateEngine.ExecuteCommandsAsync() (DET/AFF) lub FC WRITE (COG)
    │         │  Sprawdzenie zmiany sceny → reload matcher jeśli nowa scena
-   │         │  ElevenLabsSynthesizer.SpeakAsync() → (T4, T5) streaming
+   │         │  ActiveSynthesizer.SpeakAsync() → (T4, T5)
+   │         │    ├─ DeterministicAgent → BuiltInSynthesizer (T4≈T5, zero sieci)
+   │         │    └─ AFF/COG           → ElevenLabsSynthesizer (streaming, T4 < T5)
    │         │  CsvTelemetryLogger.LogTurn(T0..T5)
    └─────────┘
 ```

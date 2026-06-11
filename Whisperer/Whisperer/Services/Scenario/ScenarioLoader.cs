@@ -90,7 +90,10 @@ public class ScenarioLoader : IScenarioLoader
             a.Consequence,
             Enum.Parse<EmotionTag>(a.AmbientEmotion, true),
             a.AmbientIntensity,
-            a.DisplayLabel)).ToList();
+            a.DisplayLabel,
+            a.RequiredFlags,
+            a.BlockedNarrative,
+            a.BlockedConsequence)).ToList();
 
         return new SceneDefinition(
             dto.SceneId,
@@ -107,12 +110,15 @@ public class ScenarioLoader : IScenarioLoader
         var knownCommands = new HashSet<string> { "modify_health", "modify_mana", "add_item", "remove_item", "set_flag", "transition", "modify_npc" };
         foreach (var action in scene.AvailableActions)
         {
-            if (string.IsNullOrEmpty(action.Consequence)) continue;
-            foreach (var part in action.Consequence.Split('|'))
+            foreach (var consequence in new[] { action.Consequence, action.BlockedConsequence })
             {
-                var cmd = part.Split(':')[0].Trim();
-                if (!knownCommands.Contains(cmd))
-                    throw new InvalidOperationException($"Unknown consequence command '{cmd}' in scene '{scene.SceneId}', action '{action.ActionId}'");
+                if (string.IsNullOrEmpty(consequence)) continue;
+                foreach (var part in consequence.Split('|'))
+                {
+                    var cmd = part.Split(':')[0].Trim();
+                    if (!knownCommands.Contains(cmd))
+                        throw new InvalidOperationException($"Unknown consequence command '{cmd}' in scene '{scene.SceneId}', action '{action.ActionId}'");
+                }
             }
         }
     }
@@ -120,7 +126,17 @@ public class ScenarioLoader : IScenarioLoader
     // DTOs for JSON deserialization
     private record RuleBookDto(int HealthFloor, int HealthCeiling, int InventoryLimit, List<string> KnownItemIds, List<string> KnownNpcIds);
     private record SceneDto(string SceneId, string DisplayName, string NarrativeSeed, string AmbientEmotion, float AmbientIntensity, List<string> AvailableExits, List<SceneActionDto> AvailableActions);
-    private record SceneActionDto(string ActionId, List<string> TriggerKeywords, string NarrativeHint, string Consequence, string AmbientEmotion, float AmbientIntensity, string DisplayLabel = "");
+    private record SceneActionDto(
+        string ActionId,
+        List<string> TriggerKeywords,
+        string NarrativeHint,
+        string Consequence,
+        string AmbientEmotion,
+        float AmbientIntensity,
+        string DisplayLabel = "",
+        Dictionary<string, bool>? RequiredFlags = null,
+        string BlockedNarrative = "",
+        string BlockedConsequence = "");
     private record ItemsDto(List<ItemDefinition> Items);
     private record NpcsDto(List<NpcDefinition> Npcs);
 }

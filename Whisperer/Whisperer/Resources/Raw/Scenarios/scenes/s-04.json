@@ -10,15 +10,18 @@
       "actionId": "reveal_letter",
       "displayLabel": "Ujawnij list",
       "triggerKeywords": [ "pokaż", "list", "ujawnij", "prawda", "reveal", "letter", "show", "present", "expose", "truth" ],
-      "narrativeHint": "Unosisz pieczętowany list królewski wysoko, by ujrzał go cały dwór. Pieczęć błyszczy w świetle pochodni niczym oskarżenie. Szmer przechodzi w okrzyki – prawda o uzurpatorze wychodzi na jaw, a jego tron chwieje się w posadach. Twoja podróż dobiega końca triumfem prawdy.",
+      "narrativeHint": "Unosisz pieczętowany list królewski wysoko, by ujrzał go cały dwór. Pieczęć błyszczy w świetle pochodni niczym oskarżenie. Szmer przechodzi w okrzyki – prawda o uzurpatorze wychodzi na jaw, a jego tron chwieje się w posadach. Za twoimi plecami stoi kapitan straży, który zaświadcza o autentyczności dokumentu. Twoja podróż dobiega końca triumfem prawdy.",
       "consequence": "set_flag:ending_diplomatic=true",
       "ambientEmotion": "Triumph",
-      "ambientIntensity": 0.9
+      "ambientIntensity": 0.9,
+      "requiredFlags": { "guard_allied": true },
+      "blockedNarrative": "Unosisz pieczętowany list wysoko, lecz na sali rozlegają się szmery niedowierzania. Bez kapitana straży, który mógłby zaświadczyć o prawdziwości pieczęci, twój dowód jest nic nie wart. Uzurpator wybucha śmiechem: «Sfałszowany pergamin!». Straż otacza cię ciasnym kręgiem. Aby list miał wagę, potrzebujesz sojusznika przy bramie – musisz wybrać inną drogę.",
+      "blockedConsequence": ""
     },
     {
       "actionId": "challenge_king",
       "displayLabel": "Wyzwij króla",
-      "triggerKeywords": [ "wyzwij", "walcz", "atak", "miecz", "pojedynek", "challenge", "fight", "duel", "draw", "sword", "battle" ],
+      "triggerKeywords": [ "wyzwij", "wyzywam", "wyzwę", "wyzwanie", "walcz", "walczę", "walczyć", "walczymy", "walczyłem", "atak", "atakuję", "atakuj", "miecz", "dobyj", "dobywam", "pojedynek", "bój", "bitwa", "starcie", "challenge", "fight", "duel", "draw", "sword", "battle" ],
       "narrativeHint": "Dobywasz miecza i wskazujesz ostrzem uzurpatora: «Zejdź z tronu, który nie jest twój!» Sala wstrzymuje oddech. Stal spotyka stal przed obliczem zdumionego dworu, a los Arenveil waży się na ostrzu twojego miecza. Tak kończy się twoja droga – w blasku stali i krzyku.",
       "consequence": "set_flag:ending_combat=true",
       "ambientEmotion": "Anger",
@@ -27,11 +30,14 @@
     {
       "actionId": "negotiate",
       "displayLabel": "Negocjuj pokój",
-      "triggerKeywords": [ "negocjuj", "umowa", "rozmawiaj", "ugoda", "negotiate", "deal", "compromise", "talk", "bargain", "speak" ],
-      "narrativeHint": "Nie sięgasz po miecz ani po list – sięgasz po słowa. Spokojnym głosem kreślisz uzurpatorowi obraz królestwa, które runie, jeśli nie ustąpi. Mówisz o cenie krwi i o szansie na pokój. Dwór słucha, a na obliczu tyrana po raz pierwszy pojawia się cień wątpliwości. Z popiołów rodzi się kruchy rozejm.",
+      "triggerKeywords": [ "negocjuj", "negocjuję", "umowa", "rozmawiaj", "ugoda", "pokój", "pertraktuj", "negotiate", "deal", "compromise", "talk", "bargain", "speak", "peace" ],
+      "narrativeHint": "Nie sięgasz po miecz ani po list – sięgasz po słowa. Twoja krew przelana przy bramie mówi sama za siebie: nie jesteś posłańcem, jesteś wojownikiem, który wybrał inną drogę. Spokojnym głosem kreślisz uzurpatorowi obraz królestwa, które runie, jeśli nie ustąpi. Dwór słucha, a na obliczu tyrana po raz pierwszy pojawia się cień wątpliwości. Z popiołów rodzi się kruchy rozejm.",
       "consequence": "set_flag:ending_negotiated=true",
       "ambientEmotion": "Neutral",
-      "ambientIntensity": 0.5
+      "ambientIntensity": 0.5,
+      "requiredFlags": { "entered_via_combat": true },
+      "blockedNarrative": "Otwierasz usta, lecz słowa gasną zanim się uformują. Nie masz żadnego atutu – przybyłeś bez blizn, bez armii, bez dowodów swojej determinacji. Uzurpator patrzy na ciebie z pogardą. «Negocjacje? Z kim?» – śmieje się. Jego straż rusza ku tobie. Słowa bez siły za sobą brzmią pusto – tylko ten, kto przelał krew przy bramie, ma prawo mówić o pokoju.",
+      "blockedConsequence": ""
     }
   ]
 }

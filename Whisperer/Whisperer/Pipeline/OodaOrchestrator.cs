@@ -18,9 +18,17 @@ public class OodaOrchestrator
     private readonly IKeywordMatcher _matcher;
     private readonly AgentSwitcher _agentSwitcher;
     private readonly IGameStateEngine _engine;
-    private readonly ISpeechSynthesizer _synthesizer;
+    private readonly ElevenLabsSynthesizer _elevenlabsSynth;
+    private readonly BuiltInSynthesizer _builtInSynth;
     private readonly ITelemetryLogger _telemetry;
     private readonly IScenarioLoader _loader;
+
+    // DeterministicAgent uses the built-in OS synthesizer (zero network latency).
+    // All other agents use ElevenLabs for full voice-style modulation.
+    private ISpeechSynthesizer ActiveSynthesizer =>
+        _agentSwitcher.ActiveAgentId == "deterministic"
+            ? _builtInSynth
+            : _elevenlabsSynth;
 
     private string _sessionId = Guid.NewGuid().ToString("N")[..8];
     private int _turnId;
@@ -38,7 +46,8 @@ public class OodaOrchestrator
         IKeywordMatcher matcher,
         AgentSwitcher agentSwitcher,
         IGameStateEngine engine,
-        ISpeechSynthesizer synthesizer,
+        ElevenLabsSynthesizer elevenlabsSynth,
+        BuiltInSynthesizer builtInSynth,
         ITelemetryLogger telemetry,
         IScenarioLoader loader)
     {
@@ -48,7 +57,8 @@ public class OodaOrchestrator
         _matcher = matcher;
         _agentSwitcher = agentSwitcher;
         _engine = engine;
-        _synthesizer = synthesizer;
+        _elevenlabsSynth = elevenlabsSynth;
+        _builtInSynth = builtInSynth;
         _telemetry = telemetry;
         _loader = loader;
 
@@ -74,7 +84,7 @@ public class OodaOrchestrator
         SetStatus("Słuchanie");
 
         // Play opening narration
-        await _synthesizer.SpeakAsync(startScene.NarrativeSeed, startScene.AmbientEmotion, startScene.AmbientIntensity);
+        await ActiveSynthesizer.SpeakAsync(startScene.NarrativeSeed, startScene.AmbientEmotion, startScene.AmbientIntensity);
     }
 
     public async Task StopSessionAsync()
@@ -135,7 +145,7 @@ public class OodaOrchestrator
                 if (!guardResult.Passed)
                 {
                     _telemetry.LogViolation($"GUARD_{guard.GuardName}", turnId, agentId, guardResult.FailReason ?? "");
-                    await _synthesizer.SpeakAsync("Nie dosłyszałem. Spróbuj jeszcze raz.", EmotionTag.Neutral, 0.3f);
+                    await ActiveSynthesizer.SpeakAsync("Nie dosłyszałem. Spróbuj jeszcze raz.", EmotionTag.Neutral, 0.3f);
                     SetStatus("Słuchanie");
                     return;
                 }
@@ -172,7 +182,7 @@ public class OodaOrchestrator
             // [Act] TTS – SpeakAsync returns (T4, T5) measured inside the synthesizer.
             // T4 = first audio bytes received from ElevenLabs; T5 = playback started.
             SetStatus("Synteza mowy…");
-            var (t4, t5) = await _synthesizer.SpeakAsync(
+            var (t4, t5) = await ActiveSynthesizer.SpeakAsync(
                 action.NarrativeText, action.Emotion, action.EmotionIntensity);
 
             // [Telemetry] – prefer an intent the agent resolved itself (e.g. CognitiveAgent's
@@ -188,14 +198,19 @@ public class OodaOrchestrator
 
             // Conclude the scenario once a terminal ending flag is set. Only s-04 actions
             // set ending_* flags, so this also blocks re-triggering a second ending.
-            if (_engine.GetCurrentState().WorldFlags
+            if (!_scenarioEnded && _engine.GetCurrentState().WorldFlags
                     .Any(f => f.Value && f.Key.StartsWith("ending_", StringComparison.Ordinal)))
+            {
                 _scenarioEnded = true;
+                await ActiveSynthesizer.SpeakAsync(
+                    "Tym samym kończy się twoja historia w Arenveil. Naciśnij Stop, gdy będziesz gotowy zakończyć sesję.",
+                    EmotionTag.Neutral, 0.5f);
+            }
         }
         catch (Exception ex)
         {
             _telemetry.LogViolation("PIPELINE_ERROR", turnId, agentId, ex.Message);
-            await _synthesizer.SpeakAsync("Narracja się urywa. Spróbuj ponownie.", EmotionTag.Neutral, 0.3f);
+            await ActiveSynthesizer.SpeakAsync("Narracja się urywa. Spróbuj ponownie.", EmotionTag.Neutral, 0.3f);
         }
         finally
         {

@@ -63,6 +63,7 @@ record AgentAction(
 | Zmiany stanu gry | DSL ze skryptu JSON | DSL ze skryptu JSON | **FC WRITE tools** bezpośrednio |
 | `StateCommands` w wyniku | Wypełnione | Wypełnione | **Zawsze puste** |
 | Modulacja emocji TTS | **Brak – zawsze Neutral** | **Wykryta z transkrypcji** | Stała z JSON sceny/akcji |
+| TTS syntezator | **`BuiltInSynthesizer`** (wbudowany OS, zero sieci) | `ElevenLabsSynthesizer` | `ElevenLabsSynthesizer` |
 | Narracja | Dosłowna z `NarrativeHint` | Przepisana przez GPT-4o | Generowana przez GPT-4o |
 | Kernel Semantic Kernel | — | — | **Per tura** (nowy `Kernel` per `ProcessObservation`) |
 | Rola badawcza | Linia bazowa latencji | Test modulacji emocjonalnej | Test zdolności improwizacji |
@@ -103,6 +104,8 @@ ProcessObservation(obs):
 
 - Narracja = dosłownie `NarrativeHint` ze słownika scenariusza (bez żadnej modyfikacji)
 - **Emocja TTS = zawsze `Neutral` (intensywność 0)** – agent deterministyczny **nie cechuje wypowiedzi emocjonalnie**. Głos odczytuje narrację neutralnie; modulacja emocji to domena AffectiveAgent i CognitiveAgent. Dotyczy także ścieżek fallbacku (neutralizowane przez `Neutralize(...)`).
+- **TTS = `BuiltInSynthesizer`** – używa wbudowanego silnika OS (`TextToSpeech.Default.SpeakAsync`). Zero połączeń sieciowych; polskie locale (`pl-*`) wybierane przy pierwszym wywołaniu i cachowane. T4 ≈ T5 ≈ moment wywołania (brak bufora streamingowego).
+- **Logika warunkowa:** po znalezieniu akcji agent sprawdza `action.IsAvailableFor(worldFlags)`. Jeśli akcja jest zablokowana (wymagane flagi nie są ustawione), zamiast `NarrativeHint` zwracany jest `BlockedNarrative` (lub fallback), a `StateCommands` parsowane z `BlockedConsequence` (zwykle puste). Dzięki temu np. `diplomacy_guard` wymaga wcześniejszej rozmowy z karczmarze (`innkeeper_warned=true`).
 - Fallback dla nieznanych intencji: `FallbackHandler.GetUnknownIntentFallback(scene)`, następnie zneutralizowany do `Neutral`/0
 - Konstruktor: `(IScenarioLoader loader, FallbackHandler fallback)`
 
@@ -123,6 +126,13 @@ ProcessObservation(obs):
 
   sceneAction = lookup akcji wg ActionId
   commands    = ParseConsequenceString(sceneAction.Consequence)
+
+  // Sprawdzenie warunków: jeśli akcja wymaga flag, których nie ma w stanie świata,
+  // zwróć BlockedNarrative bez wywołania LLM (brak kosztu, minimalna latencja)
+  jeśli !sceneAction.IsAvailableFor(worldFlags):
+    blockedText = sceneAction.BlockedNarrative ?? fallback
+    blockedCmds = ParseConsequenceString(sceneAction.BlockedConsequence)  // zwykle puste
+    zwróć AgentAction(blockedText, Neutral, 0.3, blockedCmds)
 
   // LLM #1: Klasyfikacja emocji (GPT-4o-mini)
   sentimentJson = await POST /v1/chat/completions {
@@ -232,6 +242,8 @@ ResolveFuzzyIntentAsync(transcription, scene):
   jeśli actionId == "none" lub confidence < FuzzyIntentThreshold (0.6) → null
   zwróć scene.AvailableActions[actionId]
 ```
+
+**Logika warunkowa (condition gate):** po fuzzy resolverze, jeśli `sceneAction` jest nie-null, agent sprawdza `sceneAction.IsAvailableFor(worldFlags)`. Jeśli akcja jest zablokowana – `sceneAction` jest zerowana i `resolvedActionId` czyszczone. LLM nie dostaje sugerowanej akcji ani jej konsekwencji, więc improwizuje w granicach świata. Kontekst flag światowych jest już zawarty w bloku BELIEFS promptu systemowego, więc LLM wie o aktualnym stanie i może opisać, dlaczego gracz napotyka przeszkodę.
 
 **Charakterystyka wydajnościowa** (zaprojektowana pod częste użycie):
 
