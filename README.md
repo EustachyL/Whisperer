@@ -173,12 +173,12 @@ Whisperer/
 
 | Dokument | Opis |
 |----------|------|
-| [ARCHITEKTURA.md](ARCHITEKTURA.md) | Diagram komponentów, OODA loop krok po kroku, interfejsy, DI, obsługa błędów |
-| [AGENCI.md](AGENCI.md) | Opis 3 agentów, GameEnginePlugin, FallbackHandler, parametry LLM, tabela porównawcza |
-| [SCENARIUSZ.md](SCENARIUSZ.md) | Sceny, przedmioty, NPC-e, DSL konsekwencji, panel podpowiedzi, przewodnik przejścia |
-| [TELEMETRIA.md](TELEMETRIA.md) | Definicja T0–T5, format CSV, metryki badawcze, skrypty analizy |
-| [PROTOKOL_BADANIA.md](PROTOKOL_BADANIA.md) | Flow sesji, kwestionariusze UEQ-S i MOS, kontrabalansowanie, analiza statystyczna |
-| [KONFIGURACJA.md](KONFIGURACJA.md) | Klucze API, build, uprawnienia, tryb fallback, rozwiązywanie problemów |
+| [ARCHITEKTURA.md](Whisperer\docs\ARCHITEKTURA.md) | Diagram komponentów, OODA loop krok po kroku, interfejsy, DI, obsługa błędów |
+| [AGENCI.md](Whisperer\docs\AGENCI.md) | Opis 3 agentów, GameEnginePlugin, FallbackHandler, parametry LLM, tabela porównawcza |
+| [SCENARIUSZ.md](Whisperer\docs\SCENARIUSZ.md) | Sceny, przedmioty, NPC-e, DSL konsekwencji, panel podpowiedzi, przewodnik przejścia |
+| [TELEMETRIA.md](Whisperer\docs\TELEMETRIA.md) | Definicja T0–T5, format CSV, metryki badawcze, skrypty analizy |
+| [PROTOKOL_BADANIA.md](Whisperer\docs\PROTOKOL_BADANIA.md) | Flow sesji, kwestionariusze UEQ-S i MOS, kontrabalansowanie, analiza statystyczna |
+| [KONFIGURACJA.md](Whisperer\docs\KONFIGURACJA.md) | Klucze API, build, uprawnienia, tryb fallback, rozwiązywanie problemów |
 
 ---
 
